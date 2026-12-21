@@ -695,6 +695,22 @@ Every error uses one JSON shape:
 
 Async ingestion failures are recorded in the sync job’s `error` field and do not change the already-returned `202`.
 
-## Running the full stack
+## Run as a laptop server (Tailscale Funnel)
 
-`docker compose up -d` starts the app, PostgreSQL, and Redis together. The app listens on `http://localhost:8080`; Swagger UI is at `http://localhost:8080/swagger-ui.html`. All configuration comes from environment variables with safe local defaults (see the Configuration table above).
+The laptop runs the app, PostgreSQL, and Redis in Docker and exposes port `8080` through Tailscale Funnel. The dashboard and API are then reachable from any phone or browser, including on mobile data. Nothing starts with the laptop: containers have no restart policy and the funnel is only enabled by the start script.
+
+One-time setup:
+
+1. Install Docker Desktop and Tailscale (`winget install --id Tailscale.Tailscale -e`), then sign in to Tailscale.
+2. On the first start, Tailscale may print a link to enable Funnel and HTTPS for your tailnet; open it in the admin console. Funnel must be enabled for the tailnet.
+3. Optionally replace the contact in the `CHESSCOM_USER_AGENT` default by creating a local `.env` (git-ignored) with `CHESSCOM_USER_AGENT=GambitRate/1.0 (contact: @yourhandle)`.
+
+Daily use on Windows:
+
+- Double-click `start-gambitrate.cmd`. It starts Docker Desktop if the engine is not running, builds and starts the containers, enables `tailscale funnel --bg 8080`, and prints the public `https://<laptop>.<tailnet>.ts.net` URLs.
+- Double-click `stop-gambitrate.cmd`. It runs `tailscale funnel reset` (the public link stops working) and `docker compose down` (containers are removed; synced games stay in the `postgres-data` volume).
+- While running, `tailscale funnel status` shows the public URL again.
+
+**Exposure:** the funnel URL is public and the app has no login. Anyone with the URL can browse the dashboard, call the API, and trigger chess.com syncs. Run `stop-gambitrate.cmd` when you are done, and share the URL carefully.
+
+For plain local runs without Tailscale, `docker compose up -d` starts the same stack on `http://localhost:8080`. All configuration comes from environment variables with safe local defaults (see the Configuration table above).
