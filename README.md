@@ -2,7 +2,7 @@
 
 GambitRate ingests a public chess.com player's games and turns them into opinionated answers about what is hurting their rating. It is **not** a game viewer. Every analytics endpoint ends in numbers and a verdict.
 
-**Current status: Phase 4 complete in code.** The live service is at **[gambitrate.onrender.com](https://gambitrate.onrender.com)**; Phase 4 is only considered live after the deployment metadata and Render service branch are checked post-push. Async sync jobs, Redis caching, incremental sync, ETag revalidation, the distributed outbound gate, and the scheduled sweep are in place. The Phase 4 analytics endpoints are `/time-controls`, `/tilt`, `/trends`, and `/summary`. A single-page dashboard for sync and opening analysis is included ahead of Phase 5.
+Async sync jobs, Redis caching, incremental sync, ETag revalidation, the distributed outbound gate, and the scheduled sweep are in place. The analytics endpoints are `/openings`, `/time-controls`, `/tilt`, `/trends`, and `/summary`. A single-page dashboard covers sync and opening analysis. The service runs locally via Docker Compose.
 
 ## Architecture
 
@@ -64,7 +64,7 @@ GET /api/players/{username}/openings
 
 Analytics do not load a player's games into Java. PostgreSQL computes the groups and aggregates; Java only applies the verdict and sorting rules to the small result set.
 
-Phase 4 adds three more SQL-first paths:
+The other analytics endpoints take similar SQL-first paths:
 
 ```text
 GET /time-controls -> TimeControlsService -> TimeControlAnalyticsRepository
@@ -87,7 +87,6 @@ does not load game history; it ranks the small, already-guarded result sets.
 - springdoc-openapi / Swagger UI
 - JUnit 5, Testcontainers PostgreSQL + Redis, WireMock
 - Docker Compose (app, PostgreSQL, Redis)
-- Render Blueprint (`render.yaml`)
 
 ## Run locally
 
@@ -567,7 +566,7 @@ The root URL serves a static one-page dashboard for the features that exist toda
 - Browse the opening table with sorting, a readable 20-row first page, and responsive cards on mobile.
 - Explain the sample check, rating-impact estimate, and clock honesty in an expandable Method section.
 
-The dashboard still focuses on sync and openings. The Phase 4 APIs exist, but the matching time-control, tilt, trend, and summary charts are the Phase 5 frontend work.
+The dashboard still focuses on sync and openings. Charts for the time-control, tilt, trend, and summary data are future frontend work.
 
 ## Configuration
 
@@ -669,7 +668,7 @@ No test calls the live chess.com API.
 
 **Analytics indexes.** `(player_id, time_class, played_at)` supports time-class-filtered session and trend scans; `(game_id, is_player_move, ply)` supports the player-move clock windows. The existing `(player_id, played_at)` index remains the main filter path.
 
-**Honesty about data.** Accuracy is nullable and stored exactly as reported by chess.com. No blunder claims are made from clocks; that requires the optional Phase 6 engine.
+**Honesty about data.** Accuracy is nullable and stored exactly as reported by chess.com. No blunder claims are made from clocks; that would require engine analysis.
 
 ## API errors
 
@@ -696,15 +695,6 @@ Every error uses one JSON shape:
 
 Async ingestion failures are recorded in the sync job’s `error` field and do not change the already-returned `202`.
 
-## Deployment
+## Running the full stack
 
-The service is live at **https://gambitrate.onrender.com**. `render.yaml` provisions the free Render web service, Postgres database, and Key Value cache. See [DEPLOYMENT.md](DEPLOYMENT.md) for setup and free-tier sleep caveats.
-
-## Roadmap
-
-1. **Phase 1 (done):** skeleton, Flyway schema, one-player ingestion, parsed moves.
-2. **Phase 2 (done):** `/openings` with SQL-first aggregates, guarded verdicts, tests, Swagger.
-3. **Phase 3 (done and live):** async jobs, Redis caching, distributed outbound gate, incremental sync, scheduler, Render deployment.
-4. **Phase 4 (done in code):** `/time-controls`, `/tilt`, `/trends`, `/summary`.
-5. Phase 5: complete one-page chart frontend with the Phase 4 data. The sync + openings dashboard is already live.
-6. Phase 6 (optional): feature-flagged Stockfish analysis, only then `/blunders-by-clock`.
+`docker compose up -d` starts the app, PostgreSQL, and Redis together. The app listens on `http://localhost:8080`; Swagger UI is at `http://localhost:8080/swagger-ui.html`. All configuration comes from environment variables with safe local defaults (see the Configuration table above).
