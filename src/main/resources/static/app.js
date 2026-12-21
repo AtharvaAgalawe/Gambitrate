@@ -2,13 +2,10 @@
     "use strict";
 
     const els = {
-        apiStatus: document.getElementById("apiStatus"),
-        apiStatusText: document.getElementById("apiStatusText"),
         syncForm: document.getElementById("syncForm"),
         username: document.getElementById("username"),
         syncButton: document.getElementById("syncButton"),
         syncButtonLabel: document.querySelector("#syncButton .button__label"),
-        demoButton: document.getElementById("demoButton"),
         formMessage: document.getElementById("formMessage"),
         syncPanel: document.getElementById("syncPanel"),
         syncIndicator: document.getElementById("syncIndicator"),
@@ -177,28 +174,6 @@
         return data;
     }
 
-    function setApiStatus(status) {
-        const labels = {
-            checking: "Checking API",
-            live: "API live",
-            down: "API unavailable"
-        };
-        els.apiStatusText.textContent = labels[status];
-        els.apiStatus.classList.toggle("is-live", status === "live");
-        els.apiStatus.classList.toggle("is-down", status === "down");
-    }
-
-    async function checkHealth() {
-        setApiStatus("checking");
-        try {
-            const response = await fetch("/actuator/health", { cache: "no-store" });
-            const data = await response.json();
-            setApiStatus(response.ok && data.status === "UP" ? "live" : "down");
-        } catch (error) {
-            setApiStatus("down");
-        }
-    }
-
     function setFormMessage(message) {
         if (!message) {
             els.formMessage.hidden = true;
@@ -224,8 +199,7 @@
         els.syncButton.disabled = busy;
         els.refreshButton.disabled = busy;
         els.applyFilters.disabled = busy;
-        els.demoButton.disabled = busy;
-        els.syncButtonLabel.textContent = busy ? "Analyzing…" : "Analyze my games";
+        els.syncButtonLabel.textContent = busy ? "Analyzing…" : "Analyze";
     }
 
     function setPlayerInUrl(player) {
@@ -236,7 +210,7 @@
             url.searchParams.delete("player");
         }
         window.history.replaceState({}, "", url);
-        document.title = player ? `${player} · GambitRate` : "GambitRate — Opening analysis";
+        document.title = player ? `${player} · GambitRate` : "GambitRate";
         if (player) {
             try {
                 localStorage.setItem("gambitrate.player", player);
@@ -275,6 +249,7 @@
     }
 
     function renderSyncPanel(job) {
+        document.body.classList.add("has-report");
         const status = job && job.status ? job.status : "QUEUED";
         const labels = {
             QUEUED: "Getting ready",
@@ -320,6 +295,7 @@
     }
 
     function showLoading() {
+        document.body.classList.add("has-report");
         els.workspace.hidden = false;
         els.workspace.setAttribute("aria-busy", "true");
         els.analysisLoader.hidden = false;
@@ -626,16 +602,19 @@
             hideLoading();
             if (error.status === 404) {
                 els.workspace.hidden = true;
-                setFormMessage(`No games saved for "${player}" yet. Use "Analyze my games" to fetch them.`);
+                document.body.classList.remove("has-report");
+                setFormMessage(`No games saved for "${player}" yet. Use "Analyze" to fetch them.`);
                 els.username.focus();
                 return;
             }
             if (state.data) {
+                document.body.classList.add("has-report");
                 els.workspace.hidden = false;
                 els.analysisContent.hidden = false;
                 showError(displayError(error));
             } else {
                 els.workspace.hidden = true;
+                document.body.classList.remove("has-report");
                 setFormMessage(displayError(error));
             }
         }
@@ -740,11 +719,6 @@
             startSync(els.username.value);
         });
 
-        els.demoButton.addEventListener("click", () => {
-            els.username.value = "gambitrate";
-            startSync("gambitrate");
-        });
-
         els.refreshButton.addEventListener("click", () => {
             if (state.player) startSync(state.player);
         });
@@ -777,7 +751,6 @@
 
     function initialize() {
         bindEvents();
-        checkHealth();
 
         let player = new URLSearchParams(window.location.search).get("player");
         if (!player) {

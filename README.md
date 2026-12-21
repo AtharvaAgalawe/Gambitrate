@@ -556,15 +556,14 @@ Reduced response:
 
 ## Dashboard
 
-The root URL serves a static one-page dashboard for the features that exist today:
+The root URL opens with a single prompt for a chess.com handle. Submitting it syncs the player's public games and reveals the report:
 
-- Sync a chess.com username with a live job status and month progress.
-- Show summary metrics, the biggest rating loss, weak-opening count, and games analyzed.
-- Rank openings with signed estimated rating-impact bars, where negative means rating lost.
-- Show the main finding with its games played, usual win rate, and plain-language reason.
-- Filter by game speed, games per opening, and date range.
-- Browse the opening table with sorting, a readable 20-row first page, and responsive cards on mobile.
-- Explain the sample check, rating-impact estimate, and clock honesty in an expandable Method section.
+- Live sync status with month progress.
+- Summary metrics: biggest rating loss, weak-opening count, and games analyzed.
+- Ranked openings with signed estimated rating-impact bars, where negative means rating lost.
+- The main finding with its games played, usual win rate, and plain-language reason.
+- Filters for game speed, games per opening, and date range.
+- An opening table with sorting, a 20-row first page, and responsive cards on mobile.
 
 The dashboard still focuses on sync and openings. Charts for the time-control, tilt, trend, and summary data are future frontend work.
 

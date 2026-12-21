@@ -4,19 +4,19 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#f2f2ea">
-    <meta name="description" content="GambitRate shows which chess openings are costing you rating, in plain language.">
-    <title>GambitRate — Opening analysis</title>
+    <meta name="description" content="GambitRate finds the openings hurting your chess.com rating.">
+    <title>GambitRate</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
     <link rel="icon" href="/favicon.svg?v=1" type="image/svg+xml">
-    <link rel="stylesheet" href="/styles.css?v=6">
-    <script src="/app.js?v=6" defer></script>
+    <link rel="stylesheet" href="/styles.css?v=7">
+    <script src="/app.js?v=7" defer></script>
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to analysis</a>
 
-<header class="site-header">
+<header class="site-header site-header--landing">
     <a class="brand" href="/" aria-label="GambitRate home">
         <svg class="brand__mark" viewBox="0 0 42 42" aria-hidden="true">
             <rect width="42" height="42" fill="currentColor"/>
@@ -25,96 +25,39 @@
             <rect x="23" y="7" width="12" height="12" fill="#b3422f"/>
         </svg>
         <span class="brand__name">GambitRate</span>
-        <span class="brand__descriptor">opening analysis</span>
     </a>
-    <nav class="header-nav" aria-label="Primary navigation">
-        <a href="#method">Method</a>
-        <a href="/swagger-ui.html" target="_blank" rel="noreferrer">API docs</a>
-        <span class="api-status" id="apiStatus" aria-live="polite">
-            <span class="api-status__dot" aria-hidden="true"></span>
-            <span id="apiStatusText">Checking API</span>
-        </span>
-    </nav>
 </header>
 
 <main id="main" class="page">
     <noscript>
-        <p class="noscript">This dashboard needs JavaScript. The API is still available at <a href="/swagger-ui.html">Swagger UI</a>.</p>
+        <p class="noscript">This page needs JavaScript. The API is still available at <a href="/swagger-ui.html">Swagger UI</a>.</p>
     </noscript>
-    <section class="hero" aria-labelledby="heroTitle">
-        <div class="hero__content">
-            <p class="section-kicker">Your chess.com games, made simple</p>
-            <h1 id="heroTitle">Your rating has a pattern.</h1>
-            <p class="hero__lede">
-                See which openings are holding your rating back, and how sure we are.
-                Every finding shows how many games it is based on and how it compares with your normal results.
-            </p>
-
-            <form class="sync-form" id="syncForm" novalidate>
-                <label class="field-label" for="username">Chess.com username</label>
-                <div class="sync-form__row">
-                    <input
-                            id="username"
-                            name="username"
-                            class="text-input"
-                            type="text"
-                            inputmode="text"
-                            autocomplete="off"
-                            autocapitalize="none"
-                            spellcheck="false"
-                            maxlength="50"
-                            placeholder="e.g. hikaru"
-                            aria-describedby="usernameHelp"
-                            required>
-                    <button class="button button--primary" id="syncButton" type="submit">
-                        <span class="button__label">Analyze my games</span>
-                        <svg class="button__arrow" viewBox="0 0 24 24" aria-hidden="true">
-                            <path d="M4 12h15M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"/>
-                        </svg>
-                    </button>
-                </div>
-                <div class="sync-form__meta">
-                    <p class="field-help" id="usernameHelp">We fetch public games; no password or login required.</p>
-                    <button class="text-button" id="demoButton" type="button">Try the demo account</button>
-                </div>
-                <p class="form-message" id="formMessage" role="status" aria-live="polite" hidden></p>
-            </form>
-        </div>
-
-        <aside class="hero__aside" aria-labelledby="methodSummaryTitle">
-            <div class="board-field" aria-hidden="true">
-                <span class="board-marker board-marker--white"></span>
-                <span class="board-marker board-marker--red"></span>
+    <section class="handle-prompt" aria-labelledby="handleTitle">
+        <h1 id="handleTitle">What’s your chess.com handle?</h1>
+        <form class="sync-form" id="syncForm" novalidate>
+            <label class="visually-hidden" for="username">Chess.com handle</label>
+            <div class="sync-form__row">
+                <input
+                        id="username"
+                        name="username"
+                        class="text-input"
+                        type="text"
+                        inputmode="text"
+                        autocomplete="off"
+                        autocapitalize="none"
+                        spellcheck="false"
+                        maxlength="50"
+                        placeholder="Enter your handle"
+                        required>
+                <button class="button button--primary" id="syncButton" type="submit">
+                    <span class="button__label">Analyze</span>
+                    <svg class="button__arrow" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M4 12h15M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square"/>
+                    </svg>
+                </button>
             </div>
-            <div class="hero__method">
-                <p class="section-kicker">How it works</p>
-                <h2 id="methodSummaryTitle">Numbers, not hunches.</h2>
-                <ol class="step-list">
-                    <li>
-                        <span class="step-number">1</span>
-                        <div>
-                            <h3>Fetch</h3>
-                            <p>We pull your public games and read every move.</p>
-                        </div>
-                    </li>
-                    <li>
-                        <span class="step-number">2</span>
-                        <div>
-                            <h3>Compare</h3>
-                            <p>We compare your results in each opening with your normal results.</p>
-                        </div>
-                    </li>
-                    <li>
-                        <span class="step-number">3</span>
-                        <div>
-                            <h3>Check</h3>
-                            <p>We only flag an opening when enough games show a real gap.</p>
-                        </div>
-                    </li>
-                </ol>
-                <p class="hero__aside-note">No engine and no guessing — we only report what your games show.</p>
-            </div>
-        </aside>
+            <p class="form-message" id="formMessage" role="status" aria-live="polite" hidden></p>
+        </form>
     </section>
 
     <section class="sync-panel" id="syncPanel" aria-live="polite" hidden>
@@ -292,52 +235,6 @@
             </section>
         </div>
     </section>
-
-    <section class="next-up" aria-label="Coming next">
-        <p class="section-kicker">Next on the board</p>
-        <p>More reports are coming: time controls, tilt, trends, and a top-three summary. This page only shows what the data can support today.</p>
-    </section>
-
-    <section class="method" id="method" aria-labelledby="methodTitle">
-        <div class="method__intro">
-            <p class="section-kicker">Method</p>
-            <h2 id="methodTitle">Numbers first. Conclusions second.</h2>
-            <p>
-                GambitRate is an opinionated read of the games you have already played.
-                It looks for a pattern in your results, then checks whether there are enough games to trust it.
-            </p>
-        </div>
-        <div class="method__items">
-            <details open>
-                <summary>How we decide what to flag</summary>
-                <p>
-                    We compare each opening with your overall win rate for the same color.
-                    An opening is only flagged when it has at least five games and the difference is very unlikely to be luck.
-                    Openings with fewer games are hidden.
-                </p>
-            </details>
-            <details>
-                <summary>What "rating impact" means</summary>
-                <p>
-                    We compare your win rate in an opening with your usual win rate, then scale the difference by how many games you played.
-                    The result is an estimate in rating points: a negative number means you are losing rating there, and a positive one means you are gaining.
-                    It is a guide for ranking problems, not an official rating change.
-                </p>
-            </details>
-            <details>
-                <summary>What we don't claim</summary>
-                <p>
-                    We do not use a chess engine, so we can't say which single move lost a game.
-                    A low clock does not prove a mistake. We only show accuracy when chess.com supplied it.
-                </p>
-            </details>
-        </div>
-    </section>
 </main>
-
-<footer class="site-footer">
-    <p>GambitRate is a backend-first chess analysis portfolio project.</p>
-    <p><a href="/swagger-ui.html" target="_blank" rel="noreferrer">Swagger API</a> <span aria-hidden="true">/</span> <a href="https://github.com/AtharvaAgalawe/Gambitrate" target="_blank" rel="noreferrer">GitHub</a></p>
-</footer>
 </body>
 </html>
