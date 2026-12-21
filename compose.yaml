@@ -37,13 +37,12 @@ services:
       DATABASE_PASSWORD: gambitrate
       REDIS_HOST: redis
       REDIS_PORT: 6379
-      CHESSCOM_USER_AGENT: "GambitRate/1.0 (contact: you@example.com)"
+      CHESSCOM_USER_AGENT: "${CHESSCOM_USER_AGENT:-GambitRate/1.0 (contact: @AtharvaAgalawe on GitHub)}"
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
-    restart: unless-stopped
 
 volumes:
   postgres-data:
