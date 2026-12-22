@@ -667,6 +667,8 @@ No test calls the live chess.com API.
 
 **Analytics indexes.** `(player_id, time_class, played_at)` supports time-class-filtered session and trend scans; `(game_id, is_player_move, ply)` supports the player-move clock windows. The existing `(player_id, played_at)` index remains the main filter path.
 
+**Dashboard assets are always revalidated.** Static files are served with `Cache-Control: no-cache` and without the synthetic 1980 JAR timestamp as `Last-Modified`. A browser can therefore never get a permanent `304 Not Modified` for an old copy after a redeploy. The dashboard bumps its `?v=` asset links when the CSS or JavaScript changes.
+
 **Honesty about data.** Accuracy is nullable and stored exactly as reported by chess.com. No blunder claims are made from clocks; that would require engine analysis.
 
 ## API errors
