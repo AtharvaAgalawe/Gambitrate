@@ -36,6 +36,7 @@ public class OpeningAnalyticsRepository {
                            g.played_at,
                            g.time_class,
                            g.moves_san,
+                           g.opening_eval_cp,
                            LAG(g.player_rating) OVER (
                                PARTITION BY g.player_id, g.time_class
                                ORDER BY g.played_at, g.id
@@ -93,7 +94,11 @@ public class OpeningAnalyticsRepository {
                                    WHEN f.previous_rating IS NOT NULL
                                        AND f.player_rating IS NOT NULL
                                    THEN 1
-                               END) AS rating_delta_games
+                               END) AS rating_delta_games,
+                           AVG(f.opening_eval_cp) FILTER (
+                               WHERE f.opening_eval_cp IS NOT NULL
+                           )::float8 AS avg_opening_eval_cp,
+                           COUNT(f.opening_eval_cp) AS opening_eval_games
                     FROM filtered f
                     WHERE f.eco_code IS NOT NULL
                     GROUP BY f.color, f.eco_code, f.line
@@ -112,7 +117,9 @@ public class OpeningAnalyticsRepository {
                        grouped.avg_rating_delta,
                        grouped.rating_delta_games,
                        baseline.baseline_win_rate,
-                       baseline.baseline_games
+                       baseline.baseline_games,
+                       grouped.avg_opening_eval_cp,
+                       grouped.opening_eval_games
                 FROM grouped
                 JOIN baseline USING (color)
                 """;
@@ -139,7 +146,9 @@ public class OpeningAnalyticsRepository {
                 resultSet.getObject("avg_rating_delta", Double.class),
                 resultSet.getLong("rating_delta_games"),
                 resultSet.getDouble("baseline_win_rate"),
-                resultSet.getLong("baseline_games")
+                resultSet.getLong("baseline_games"),
+                resultSet.getObject("avg_opening_eval_cp", Double.class),
+                resultSet.getLong("opening_eval_games")
         ));
     }
 }

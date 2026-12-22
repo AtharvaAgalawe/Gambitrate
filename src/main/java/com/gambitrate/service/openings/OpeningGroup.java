@@ -15,6 +15,9 @@ public record OpeningGroup(
         long ratingDeltaGames,
         double baselineWinRate,
         long baselineGames,
+        Double avgOpeningEval,
+        long openingEvalGames,
+        double openingEvalCoverage,
         double estimatedRatingCost,
         OpeningVerdict verdict,
         String verdictReason

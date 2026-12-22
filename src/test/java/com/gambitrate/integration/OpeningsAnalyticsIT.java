@@ -213,6 +213,56 @@ class OpeningsAnalyticsIT {
     }
 
     @Test
+    void openings_returnsAverageOpeningEvalWithCoverage() {
+        seedPlayer();
+        seedRapidScandinavianGames();
+        jdbcTemplate.update("""
+                UPDATE game
+                SET opening_eval_cp = ?, opening_eval_depth = 12, opening_eval_analyzed_at = now()
+                WHERE chesscom_id = ?
+                """, 100, "rapid-scandi-1");
+        jdbcTemplate.update("""
+                UPDATE game
+                SET opening_eval_cp = ?, opening_eval_depth = 12, opening_eval_analyzed_at = now()
+                WHERE chesscom_id = ?
+                """, 40, "rapid-scandi-2");
+        jdbcTemplate.update("""
+                UPDATE game
+                SET opening_eval_cp = ?, opening_eval_depth = 12, opening_eval_analyzed_at = now()
+                WHERE chesscom_id = ?
+                """, -60, "rapid-scandi-3");
+
+        JsonNode body = getOpenings(
+                "/api/players/seeduser/openings?timeClass=rapid"
+        ).getBody();
+
+        assertThat(body).isNotNull();
+        JsonNode group = body.path("openings").get(0);
+        assertThat(group.path("ecoCode").asText()).isEqualTo("B01");
+        assertThat(group.path("games").asLong()).isEqualTo(10);
+        // (100 + 40 - 60) / 3 = 26.67 centipawns = 0.267 pawns from the player's side
+        assertThat(group.path("avgOpeningEval").asDouble()).isCloseTo(0.267, within(0.0001));
+        assertThat(group.path("openingEvalGames").asLong()).isEqualTo(3);
+        assertThat(group.path("openingEvalCoverage").asDouble()).isCloseTo(0.3, within(0.0001));
+    }
+
+    @Test
+    void openings_returnsNullEvalAndZeroCoverageWhenNoGamesEvaluated() {
+        seedPlayer();
+        seedRapidScandinavianGames();
+
+        JsonNode body = getOpenings(
+                "/api/players/seeduser/openings?timeClass=rapid"
+        ).getBody();
+
+        assertThat(body).isNotNull();
+        JsonNode group = body.path("openings").get(0);
+        assertThat(group.path("avgOpeningEval").isNull()).isTrue();
+        assertThat(group.path("openingEvalGames").asLong()).isZero();
+        assertThat(group.path("openingEvalCoverage").asDouble()).isZero();
+    }
+
+    @Test
     void openings_returns404_whenPlayerHasNotBeenSynced() {
         ResponseEntity<JsonNode> response =
                 getOpenings("/api/players/nobody/openings");

@@ -2,7 +2,7 @@
 
 GambitRate ingests a public chess.com player's games and turns them into opinionated answers about what is hurting their rating. It is **not** a game viewer. Every analytics endpoint ends in numbers and a verdict.
 
-Async sync jobs, Redis caching, incremental sync, ETag revalidation, the distributed outbound gate, and the scheduled sweep are in place. The analytics endpoints are `/openings`, `/time-controls`, `/tilt`, `/trends`, and `/summary`. A single-page dashboard covers sync and opening analysis. The service runs locally via Docker Compose.
+Async sync jobs, Redis caching, incremental sync, ETag revalidation, the distributed outbound gate, and the scheduled sweep are in place. The analytics endpoints are `/openings`, `/time-controls`, `/tilt`, `/trends`, and `/summary`. A single-page dashboard covers sync and opening analysis, with Stockfish evaluations after the opening. Stockfish runs in the Docker image behind `ANALYSIS_ENABLED`. The service runs locally via Docker Compose.
 
 ## Architecture
 
@@ -64,6 +64,25 @@ GET /api/players/{username}/openings
 
 Analytics do not load a player's games into Java. PostgreSQL computes the groups and aggregates; Java only applies the verdict and sorting rules to the small result set.
 
+Opening evaluations take a separate background path:
+
+```text
+POST /api/players/{username}/analysis
+                 |
+                 v
+      OpeningAnalysisService ---> analysisTaskExecutor
+                 |                        |
+                 v                        v
+      OpeningAnalysisRepository    StockfishChessEngine (UCI subprocess)
+                 |                        ^
+                 v                        |
+          pending games in Postgres ----+
+          (replay 12 plies with chesslib -> FEN -> Stockfish)
+          stores opening_eval_cp from the player's perspective
+```
+
+The worker processes pending games in batches, marks short or malformed games as analyzed without an evaluation, and leaves engine failures pending so they can be retried. The dashboard calls the status endpoint and starts analysis automatically when needed. `/openings` aggregates stored evaluations with coverage, so no request waits on the engine.
+
 The other analytics endpoints take similar SQL-first paths:
 
 ```text
@@ -84,6 +103,7 @@ does not load game history; it ranks the small, already-guarded result sets.
 - PostgreSQL 16, Flyway
 - Redis 7 via Spring Cache, Lettuce, and a distributed outbound host gate
 - chesslib 1.3.7 for PGN parsing and move validation
+- Stockfish (UCI subprocess) for opening evaluations
 - springdoc-openapi / Swagger UI
 - JUnit 5, Testcontainers PostgreSQL + Redis, WireMock
 - Docker Compose (app, PostgreSQL, Redis)
@@ -96,11 +116,11 @@ Prerequisites: Java 21+, Docker Desktop.
 # Start dependencies only
 docker compose up -d postgres redis
 
-# Run the app on the host
+# Run the app on the host (also install Stockfish and set STOCKFISH_PATH)
 ./mvnw spring-boot:run
 ```
 
-Or run everything in containers:
+Or run everything in containers, including Stockfish:
 
 ```bash
 docker compose up --build
@@ -226,6 +246,9 @@ Example response, reduced to one group:
       "ratingDeltaGames": 93,
       "baselineWinRate": 0.563,
       "baselineGames": 1280,
+      "avgOpeningEval": 0.42,
+      "openingEvalGames": 61,
+      "openingEvalCoverage": 0.6489,
       "estimatedRatingCost": 59.5,
       "verdict": "fine",
       "verdictReason": "You win 50.0% of these games as White. You usually win 56.3%. Over 94 games, that is within normal game-to-game variation."
@@ -237,10 +260,45 @@ Example response, reduced to one group:
 
 - `winRate` and `drawRate` are fractions from `0.0` to `1.0`.
 - `avgRatingDelta` is the real change between consecutive games in the same time class; `ratingDeltaGames` shows how many games had a measurable delta.
-- `estimatedRatingCost = (baselineWinRate - winRate) × games × 10`. Positive means estimated Elo cost, negative means estimated gain. It is a heuristic for ordering, not a replacement for the verdict.
+- `avgOpeningEval` is the mean Stockfish evaluation after the opening window, in pawns, from the **player's perspective** (positive means the player is better). It is `null` until games are evaluated and is always returned with `openingEvalGames` and `openingEvalCoverage`; games without an evaluation are excluded from the average, never treated as zero.
+- `estimatedRatingCost = (baselineWinRate - winRate) × games × 10`. Positive means estimated Elo cost, negative means estimated gain. It is a heuristic for ordering, not a replacement for the verdict. The dashboard no longer displays it.
 - `verdict` is `leak`, `fine`, or `strength`. A non-`fine` verdict needs at least 5 games and a two-sided 95% z-test against the same color's filtered baseline.
 - Groups below `minGames` are hidden. If no groups qualify, the endpoint returns `200` with an empty `openings` array and an explanatory `message`.
 - Results are sorted by `estimatedRatingCost` descending. The verdict, not the cost alone, decides whether a group is actionable.
+
+## Stockfish opening evaluations
+
+```bash
+# Start or reuse the background analysis worker (202 Accepted)
+curl -i -X POST http://localhost:8080/api/players/YOUR_CHESSCOM_USERNAME/analysis
+
+# Poll progress
+curl http://localhost:8080/api/players/YOUR_CHESSCOM_USERNAME/analysis/status
+```
+
+Reduced status response:
+
+```json
+{
+  "username": "exampleuser",
+  "enabled": true,
+  "running": true,
+  "depth": 12,
+  "openingPlies": 12,
+  "totalGames": 2465,
+  "analyzedGames": 800,
+  "evaluatedGames": 790,
+  "pendingGames": 1665,
+  "progress": 0.3245,
+  "error": null
+}
+```
+
+- For each game the worker replays the first `openingPlies` SAN moves (default 12 plies = 6 full moves) with chesslib and evaluates that FEN with Stockfish at `depth` (default 12).
+- The score is converted from the side-to-move POV to the **player's POV** (positive = good for the player), mate scores map to ±10 pawns, and centipawns are clamped to ±10 pawns. Stored as integer `opening_eval_cp`.
+- Games shorter than the opening window (or with an illegal move list) are marked analyzed with no evaluation; they count as un-evaluated in coverage.
+- `POST /analysis` is idempotent: repeated calls reuse a running worker or return immediately when nothing is pending. Engine errors are reported in `error` and leave games pending for retry.
+- If `ANALYSIS_ENABLED=false`, status returns `enabled: false` and `avgOpeningEval` stays `null`.
 
 ## Time controls and clock coverage
 
@@ -556,16 +614,14 @@ Reduced response:
 
 ## Dashboard
 
-The root URL opens with a single prompt for a chess.com handle. Submitting it syncs the player's public games and reveals the report:
+The root URL opens with a single prompt for a chess.com handle. Submitting it syncs the player's public games, starts Stockfish analysis for pending games, and reveals the report:
 
-- Live sync status with month progress.
-- Summary metrics: biggest rating loss, weak-opening count, and games analyzed.
-- Ranked openings with signed estimated rating-impact bars, where negative means rating lost.
-- The main finding with its games played, usual win rate, and plain-language reason.
-- Filters for game speed, games per opening, and date range.
-- An opening table with sorting, a 20-row first page, and responsive cards on mobile.
-
-The dashboard still focuses on sync and openings. Charts for the time-control, tilt, trend, and summary data are future frontend work.
+- Live sync status with month progress, plus Stockfish evaluation progress while games are analyzed.
+- Separate openings lists for **Bullet, Blitz, Rapid, and Daily** tabs, defaulting to the most-played time control.
+- Each list shows only **Opening**, **Won** (win percent), and **Avg eval** (Stockfish after the opening window, in pawns from the player's side), with coverage in the footnote and cell tooltips.
+- Click the **Won** (or any) column header to sort; the default order is win percent descending. A small white/black dot marks the color.
+- Filters for games per opening and date range.
+- The rating-cost scoreboard, chart, verdict panel, and old detail table are gone.
 
 ## Configuration
 
@@ -595,6 +651,12 @@ All values have safe local defaults and can be overridden with environment varia
 | `SYNC_FIXED_DELAY` | `1h` | Scheduled re-sync interval |
 | `SYNC_INITIAL_DELAY` | `10m` | Delay before the first scheduled sweep |
 | `TILT_SESSION_GAP` | `30m` | Gap that starts a new tilt session |
+| `ANALYSIS_ENABLED` | `true` | Feature flag for Stockfish opening evaluation |
+| `STOCKFISH_PATH` | `stockfish` | Stockfish binary path (Docker image uses `/usr/games/stockfish`) |
+| `STOCKFISH_DEPTH` | `12` | Stockfish search depth per opening position |
+| `OPENING_EVAL_PLIES` | `12` | Plies replayed before evaluating (12 = 6 full moves) |
+| `ANALYSIS_BATCH_SIZE` | `50` | Pending games processed per database batch |
+| `STOCKFISH_TIMEOUT` | `10s` | Maximum wait for one Stockfish evaluation |
 | `PORT` | `8080` | HTTP port |
 
 ## Tests
@@ -618,6 +680,8 @@ The integration tests start PostgreSQL and Redis with Testcontainers. `SyncInges
 - the Redis host gate rejects a second concurrent caller until the first releases;
 - the scheduler starts jobs for every tracked player and continues after one failure;
 - opening groups have exact win rates, draw rates, rating deltas, colors, baselines, verdicts, ordering, and estimated Elo costs;
+- opening groups expose the exact average Stockfish evaluation, evaluated game count, and coverage;
+- background Stockfish analysis stores player-POV centipawns for evaluated games, skips games shorter than the opening window, reports progress, exposes averages through `/openings`, and is idempotent on repeat POSTs;
 - date, time-class, `minGames`, and opening-line filters work;
 - a 5-game sample is not flagged, while a 10-game sample with the same winrate is;
 - unsynced players return `404`, reversed dates return `400`, and empty results return `200` with a message;
@@ -665,11 +729,13 @@ No test calls the live chess.com API.
 
 **Summary ranking is a heuristic.** `/summary` considers guarded openings, time classes, game-length buckets, post-loss performance, and hour/day groups. Impact is `(baselineWinRate - groupWinRate) × games × 10`; positive means estimated Elo cost. Opening baseline is the same-color winrate; time-class/game-length/hour/day baselines are the overall filtered winrate; post-loss uses post-win. Only positive, `minGames`-qualified, 95%-guarded candidates are ranked. The value is explicitly an estimate, not a chess.com/Glicko calculation. Trends is descriptive and does not create a leak candidate.
 
-**Analytics indexes.** `(player_id, time_class, played_at)` supports time-class-filtered session and trend scans; `(game_id, is_player_move, ply)` supports the player-move clock windows. The existing `(player_id, played_at)` index remains the main filter path.
+**Stockfish opening evaluation.** Analysis runs asynchronously, never in a request path. `OpeningAnalysisService` claims a player, a single-threaded executor processes pending games in batches, and each game's first `openingPlies` moves are replayed with chesslib to a FEN. `StockfishChessEngine` keeps one UCI subprocess, sends `position fen ...` + `go depth N`, parses the last `info ... score cp|mate` line before `bestmove`, and restarts on failure. Scores are stored in `game.opening_eval_cp` from the player's POV (positive = player better), with mate mapped to ±10 pawns and centipawns clamped to ±10 pawns; `opening_eval_analyzed_at` distinguishes processed games from pending ones. Games shorter than the window are marked analyzed without a score. Evaluation coverage is aggregated in SQL and always returned beside `avgOpeningEval`. Short-timeout/IO failures leave games pending and surface via the status endpoint's `error`. The Docker runtime installs Stockfish via apt, and `ANALYSIS_ENABLED` keeps the feature switchable.
+
+**Analytics indexes.** `(player_id, time_class, played_at)` supports time-class-filtered session and trend scans; `(game_id, is_player_move, ply)` supports the player-move clock windows. A partial index on `game (player_id) WHERE opening_eval_analyzed_at IS NULL` finds pending evaluations. The existing `(player_id, played_at)` index remains the main filter path.
 
 **Dashboard assets are always revalidated.** Static files are served with `Cache-Control: no-cache` and without the synthetic 1980 JAR timestamp as `Last-Modified`. A browser can therefore never get a permanent `304 Not Modified` for an old copy after a redeploy. The dashboard bumps its `?v=` asset links when the CSS or JavaScript changes.
 
-**Honesty about data.** Accuracy is nullable and stored exactly as reported by chess.com. No blunder claims are made from clocks; that would require engine analysis.
+**Honesty about data.** Accuracy is nullable and stored exactly as reported by chess.com. Opening evaluations are real Stockfish scores at a stated depth and move window, shown with evaluated-game coverage; games without an evaluation are never treated as zero. No blunder claims are made from clocks; that would require move-by-move engine analysis.
 
 ## API errors
 

@@ -28,6 +28,14 @@ public record OpeningGroupResponse(
         double baselineWinRate,
         @Schema(description = "Games used in the color baseline.", example = "210")
         long baselineGames,
+        @Schema(description = "Average Stockfish evaluation after the opening window in pawns, from the "
+                + "player's point of view. Positive means the player is better. Null when no games in "
+                + "the group have been evaluated.", example = "0.35", nullable = true)
+        Double avgOpeningEval,
+        @Schema(description = "Games in the group with a Stockfish evaluation.", example = "38")
+        long openingEvalGames,
+        @Schema(description = "openingEvalGames / games as a fraction from 0 to 1.", example = "0.9048")
+        double openingEvalCoverage,
         @Schema(description = "Heuristic Elo cost: (baselineWinRate - winRate) x games x 10. "
                 + "Positive means rating cost; negative means rating gain.", example = "48.38")
         double estimatedRatingCost,

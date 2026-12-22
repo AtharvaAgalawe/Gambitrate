@@ -83,6 +83,12 @@ public class OpeningsService {
         Double avgRatingDelta = stats.avgRatingDelta() == null
                 ? null
                 : round(stats.avgRatingDelta(), 4);
+        Double avgOpeningEval = stats.avgOpeningEvalCp() == null
+                ? null
+                : round(stats.avgOpeningEvalCp() / 100.0, 3);
+        double openingEvalCoverage = stats.games() == 0
+                ? 0.0
+                : round((double) stats.openingEvalGames() / stats.games(), 4);
         double estimatedRatingCost = round(
                 (stats.baselineWinRate() - stats.winRate()) * stats.games() * ELO_POINTS_PER_SCORE_UNIT,
                 2
@@ -112,6 +118,9 @@ public class OpeningsService {
                 stats.ratingDeltaGames(),
                 baselineWinRate,
                 stats.baselineGames(),
+                avgOpeningEval,
+                stats.openingEvalGames(),
+                openingEvalCoverage,
                 estimatedRatingCost,
                 verdict,
                 reason
