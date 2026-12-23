@@ -202,13 +202,6 @@
         }
         window.history.replaceState({}, "", url);
         document.title = player ? `${player} · GambitRate` : "GambitRate";
-        if (player) {
-            try {
-                localStorage.setItem("gambitrate.player", player);
-            } catch (error) {
-                // localStorage can be disabled; the page still works.
-            }
-        }
     }
 
     function readFilters() {
@@ -855,15 +848,7 @@
     function initialize() {
         bindEvents();
 
-        let player = new URLSearchParams(window.location.search).get("player");
-        if (!player) {
-            try {
-                player = localStorage.getItem("gambitrate.player");
-            } catch (error) {
-                player = null;
-            }
-        }
-
+        const player = new URLSearchParams(window.location.search).get("player");
         if (player && USERNAME_PATTERN.test(player)) {
             loadExistingPlayer(player.toLowerCase());
         }
