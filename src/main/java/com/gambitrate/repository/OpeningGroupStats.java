@@ -14,6 +14,8 @@ public record OpeningGroupStats(
         Double avgRatingDelta,
         long ratingDeltaGames,
         double baselineWinRate,
-        long baselineGames
+        long baselineGames,
+        Double avgOpeningEvalCp,
+        long openingEvalGames
 ) {
 }

@@ -42,11 +42,14 @@ public class OpeningsController {
             summary = "Find the openings costing the player rating",
             description = """
                     Groups games by color + ECO (or by opening line), calculates winrate, draw rate,
-                    average rating delta, and a heuristic rating cost, then assigns a sample-size-guarded
-                    verdict: strength, fine, or leak.
+                    average rating delta, average Stockfish evaluation after the opening window,
+                    and a heuristic rating cost, then assigns a sample-size-guarded verdict:
+                    strength, fine, or leak.
 
                     Date filters are inclusive and interpreted in UTC. The default minimum is 5 games.
                     A verdict also requires a 95% z-test against the same color's filtered baseline.
+                    avgOpeningEval is in pawns from the player's perspective (positive is good for the
+                    player) and is always returned with openingEvalGames and openingEvalCoverage.
                     Rating cost is (baselineWinRate - groupWinRate) x games x 10 and is used for ordering.
                     """
     )

@@ -48,6 +48,9 @@ public record OpeningsResponse(
                 group.ratingDeltaGames(),
                 group.baselineWinRate(),
                 group.baselineGames(),
+                group.avgOpeningEval(),
+                group.openingEvalGames(),
+                group.openingEvalCoverage(),
                 group.estimatedRatingCost(),
                 group.verdict().label(),
                 group.verdictReason()

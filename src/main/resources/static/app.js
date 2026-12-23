@@ -1,6 +1,8 @@
 (() => {
     "use strict";
 
+    const TIME_CLASSES = ["bullet", "blitz", "rapid", "daily"];
+
     const els = {
         syncForm: document.getElementById("syncForm"),
         username: document.getElementById("username"),
@@ -21,31 +23,30 @@
         errorBanner: document.getElementById("errorBanner"),
         errorMessage: document.getElementById("errorMessage"),
         dismissError: document.getElementById("dismissError"),
+        analysisPanel: document.getElementById("analysisPanel"),
+        analysisIndicator: document.getElementById("analysisIndicator"),
+        analysisLabel: document.getElementById("analysisLabel"),
+        analysisMeta: document.getElementById("analysisMeta"),
+        analysisProgressWrap: document.getElementById("analysisProgressWrap"),
+        analysisProgress: document.getElementById("analysisProgress"),
+        analysisProgressFill: document.getElementById("analysisProgressFill"),
         analysisLoader: document.getElementById("analysisLoader"),
         analysisContent: document.getElementById("analysisContent"),
-        scoreboard: document.getElementById("scoreboard"),
-        statBiggestCost: document.getElementById("statBiggestCost"),
-        statBiggestDetail: document.getElementById("statBiggestDetail"),
-        statGroups: document.getElementById("statGroups"),
-        statLeaks: document.getElementById("statLeaks"),
-        statGames: document.getElementById("statGames"),
         filterForm: document.getElementById("filterForm"),
-        timeClassInputs: [...document.querySelectorAll('input[name="timeClass"]')],
         minGames: document.getElementById("minGames"),
         fromDate: document.getElementById("fromDate"),
         toDate: document.getElementById("toDate"),
         applyFilters: document.getElementById("applyFilters"),
         resetFilters: document.getElementById("resetFilters"),
-        analysisGrid: document.querySelector(".analysis-grid"),
-        chart: document.getElementById("costChart"),
-        chartSummary: document.getElementById("chartSummary"),
-        verdictContent: document.getElementById("verdictContent"),
-        tablePanel: document.getElementById("tablePanel"),
+        openingsPanel: document.getElementById("openingsPanel"),
         tableCount: document.getElementById("tableCount"),
-        tableVisibility: document.getElementById("tableVisibility"),
-        toggleRows: document.getElementById("toggleRows"),
+        tabs: [...document.querySelectorAll(".time-tab")],
+        colorTabs: [...document.querySelectorAll(".color-tab")],
+        timePanel: document.getElementById("timePanel"),
+        evalNote: document.getElementById("evalNote"),
         openingsTable: document.getElementById("openingsTable"),
         openingsBody: document.getElementById("openingsBody"),
+        tabEmpty: document.getElementById("tabEmpty"),
         emptyState: document.getElementById("emptyState"),
         emptyTitle: document.getElementById("emptyTitle"),
         emptyMessage: document.getElementById("emptyMessage"),
@@ -54,19 +55,23 @@
 
     const state = {
         player: null,
-        data: null,
-        openings: [],
-        filters: null,
         operationId: 0,
         syncing: false,
-        lastSync: null,
-        showAllRows: false,
-        sortKey: "estimatedRatingCost",
-        sortDir: "desc"
+        filters: { minGames: 5, from: "", to: "" },
+        dataByTimeClass: {},
+        activeTimeClass: "rapid",
+        activeColor: "white",
+        selectMostPlayed: true,
+        sortKey: "winRate",
+        sortDir: "desc",
+        analysis: null,
+        analysisTimer: null,
+        analysisToken: 0,
+        lastAnalysisReload: 0,
+        reloadingOpenings: false
     };
 
     const USERNAME_PATTERN = /^[A-Za-z0-9_-]{1,50}$/;
-    const VERDICTS = new Set(["leak", "fine", "strength"]);
     const MAX_SYNC_WAIT_MS = 5 * 60 * 1000;
     const intFormat = new Intl.NumberFormat("en-US");
 
@@ -85,19 +90,18 @@
         return `${(value * 100).toFixed(digits)}%`;
     };
 
-    const formatSigned = (value, digits = 1) => {
-        if (!Number.isFinite(value)) {
+    const formatInteger = (value) => intFormat.format(Number(value) || 0);
+
+    const formatEval = (value) => {
+        if (value === null || value === undefined || !Number.isFinite(Number(value))) {
             return "—";
         }
-        if (Math.abs(value) < Math.pow(10, -digits) / 2) {
-            return (0).toFixed(digits);
+        const number = Number(value);
+        if (Math.abs(number) < 0.005) {
+            return "0.00";
         }
-        return value > 0
-            ? `+${value.toFixed(digits)}`
-            : `−${Math.abs(value).toFixed(digits)}`;
+        return number > 0 ? `+${number.toFixed(2)}` : `−${Math.abs(number).toFixed(2)}`;
     };
-
-    const formatInteger = (value) => intFormat.format(Number(value) || 0);
 
     // Chess.com opening names often end with the move sequence, for example
     // "Ruy Lopez Opening Berlin Defense 4.d3 d6 5.O-O". Keep only the name.
@@ -111,21 +115,8 @@
     const openingName = (group) => trimmedOpeningName(group.openingName) || group.ecoCode || "Unknown opening";
 
     const side = (color) => String(color || "").toLowerCase() === "black" ? "black" : "white";
-
     const sideLabel = (color) => side(color) === "black" ? "Black" : "White";
-
     const sideMark = (color) => `<span class="side-mark side-mark--${side(color)}" aria-hidden="true"></span>`;
-
-    const verdictLabel = (verdict) => {
-        if (verdict === "leak") return "Weak spot";
-        if (verdict === "strength") return "Strong spot";
-        return "No pattern";
-    };
-
-    const verdictBadge = (verdict) => {
-        const safe = VERDICTS.has(verdict) ? verdict : "fine";
-        return `<span class="verdict-badge verdict-badge--${safe}">${verdictLabel(safe)}</span>`;
-    };
 
     const displayError = (error) => {
         if (error && error.status === 404) {
@@ -223,25 +214,15 @@
     function readFilters() {
         const formData = new FormData(els.filterForm);
         return {
-            timeClass: formData.get("timeClass") || "",
             minGames: Number(formData.get("minGames")) || 5,
             from: formData.get("from") || "",
             to: formData.get("to") || ""
         };
     }
 
-    function setFilters(filters) {
-        els.timeClassInputs.forEach((input) => {
-            input.checked = input.value === (filters.timeClass || "");
-        });
-        els.minGames.value = String(filters.minGames || 5);
-        els.fromDate.value = filters.from || "";
-        els.toDate.value = filters.to || "";
-    }
-
-    function buildQuery(filters) {
+    function buildQuery(filters, timeClass) {
         const params = new URLSearchParams();
-        if (filters.timeClass) params.set("timeClass", filters.timeClass);
+        params.set("timeClass", timeClass);
         params.set("minGames", String(filters.minGames));
         if (filters.from) params.set("from", filters.from);
         if (filters.to) params.set("to", filters.to);
@@ -310,163 +291,100 @@
         els.analysisContent.hidden = false;
     }
 
+    function openingCount(timeClass) {
+        const data = state.dataByTimeClass[timeClass];
+        return Array.isArray(data?.openings) ? data.openings.length : 0;
+    }
+
+    function totalGames(timeClass) {
+        const data = state.dataByTimeClass[timeClass];
+        if (!Array.isArray(data?.openings)) return 0;
+        return data.openings.reduce((sum, group) => sum + (Number(group.games) || 0), 0);
+    }
+
+    function activeData() {
+        return state.dataByTimeClass[state.activeTimeClass] || { openings: [] };
+    }
+
+    function activeOpenings() {
+        const openings = Array.isArray(activeData().openings) ? activeData().openings : [];
+        return openings.filter((group) => side(group.color) === state.activeColor);
+    }
+
+    function activeColorLabel() {
+        return state.activeColor === "black" ? "Black" : "White";
+    }
+
     function renderPlayerMeta(data) {
-        const filters = data.filters || {};
+        const filters = data?.filters || state.filters;
         const pieces = [];
-        pieces.push(filters.timeClass ? capitalize(filters.timeClass) : "All game speeds");
-        pieces.push(`at least ${filters.minGames || 5} games`);
-        pieces.push("grouped by opening");
+        pieces.push(`at least ${filters.minGames || 5} games per opening`);
         if (filters.from || filters.to) {
             const from = filters.from || "the start";
             const to = filters.to || "today";
             pieces.push(`${from} to ${to}`);
         }
-        if (state.lastSync?.finishedAt) {
-            const months = Number(state.lastSync.monthsTotal) || 0;
-            pieces.push(`${months} ${months === 1 ? "month" : "months"} checked`);
-        }
+        pieces.push("separate list for each time control");
         els.playerMeta.textContent = pieces.join(" · ");
     }
 
-    function renderStats(groups) {
-        const leaks = groups.filter((group) => group.verdict === "leak");
-        const totalGames = groups.reduce((sum, group) => sum + (Number(group.games) || 0), 0);
-        const biggest = groups
-            .filter((group) => Number(group.estimatedRatingCost) > 0)
-            .sort((a, b) => Number(b.estimatedRatingCost) - Number(a.estimatedRatingCost))[0];
-
-        els.statGroups.textContent = formatInteger(groups.length);
-        els.statLeaks.textContent = formatInteger(leaks.length);
-        els.statGames.textContent = formatInteger(totalGames);
-        els.statBiggestCost.textContent = biggest ? formatSigned(-Number(biggest.estimatedRatingCost)) : "0.0";
-        els.statBiggestCost.classList.toggle("is-neutral", !biggest);
-        els.statBiggestDetail.textContent = biggest
-            ? `${openingName(biggest)} · ${formatInteger(biggest.games)} games`
-            : "No opening is costing you rating in this view.";
+    function renderAnalysisPanel() {
+        const status = state.analysis;
+        if (!status) {
+            els.analysisPanel.hidden = true;
+            return;
+        }
+        if (!status.enabled) {
+            els.analysisPanel.hidden = false;
+            els.analysisPanel.dataset.state = "failed";
+            els.analysisLabel.textContent = "Stockfish analysis is disabled";
+            els.analysisMeta.textContent = "Average evaluations are unavailable.";
+            els.analysisProgressWrap.hidden = true;
+            return;
+        }
+        if (status.error) {
+            els.analysisPanel.hidden = false;
+            els.analysisPanel.dataset.state = "failed";
+            els.analysisLabel.textContent = "Stockfish evaluation unavailable";
+            els.analysisMeta.textContent = status.error;
+            els.analysisProgressWrap.hidden = true;
+            return;
+        }
+        if (status.running || Number(status.pendingGames) > 0) {
+            const total = Number(status.totalGames) || 0;
+            const analyzed = Number(status.analyzedGames) || 0;
+            const fullMoves = Math.round((Number(status.openingPlies) || 12) / 2);
+            els.analysisPanel.hidden = false;
+            els.analysisPanel.dataset.state = "running";
+            els.analysisLabel.textContent = status.running
+                ? "Evaluating openings with Stockfish"
+                : "Waiting to evaluate openings";
+            els.analysisMeta.textContent = total > 0
+                ? `${formatInteger(analyzed)} of ${formatInteger(total)} games analyzed · depth ${status.depth}, after ${fullMoves} moves`
+                : "Checking games…";
+            els.analysisProgressWrap.hidden = false;
+            const percent = total > 0 ? Math.round((analyzed / total) * 100) : 0;
+            els.analysisProgress.setAttribute("aria-valuemax", String(Math.max(total, 1)));
+            els.analysisProgress.setAttribute("aria-valuenow", String(analyzed));
+            els.analysisProgressFill.style.width = `${percent}%`;
+            return;
+        }
+        els.analysisPanel.hidden = true;
     }
 
-    function renderChart(groups) {
-        els.chart.replaceChildren();
-        if (!groups.length) {
-            const empty = document.createElement("p");
-            empty.className = "chart-empty";
-            empty.textContent = "No openings to show.";
-            els.chart.append(empty);
-            els.chartSummary.textContent = "No openings to chart.";
-            return;
-        }
-
-        const rows = [...groups]
-            .sort((a, b) => Number(b.estimatedRatingCost) - Number(a.estimatedRatingCost))
-            .slice(0, 8);
-        const maxAbs = Math.max(...rows.map((group) => Math.abs(Number(group.estimatedRatingCost) || 0)), 0);
-
-        if (maxAbs === 0) {
-            const empty = document.createElement("p");
-            empty.className = "chart-empty";
-            empty.textContent = "Every opening is close to your usual results.";
-            els.chart.append(empty);
-            els.chartSummary.textContent = "Every opening is close to your usual results.";
-            return;
-        }
-
-        for (const group of rows) {
-            const impact = -(Number(group.estimatedRatingCost) || 0);
-            const isLoss = impact < 0;
-            const width = Math.max(impact === 0 ? 0 : 2, Math.abs(impact) / maxAbs * 48);
-            const valueClass = isLoss ? "is-loss" : impact > 0 ? "is-gain" : "";
-            const row = document.createElement("div");
-            row.className = "cost-row";
-            row.innerHTML = `
-                <div class="cost-row__label">
-                    <div class="cost-row__name">
-                        ${sideMark(group.color)}
-                        <span title="${escapeHtml(openingName(group))}">${escapeHtml(openingName(group))}</span>
-                    </div>
-                    <span class="cost-row__meta">${escapeHtml(sideLabel(group.color))} · ${formatInteger(group.games)} games · won ${formatPercent(group.winRate)}</span>
-                </div>
-                <div class="cost-track" aria-hidden="true">
-                    ${impact === 0 ? "" : `<span class="cost-bar cost-bar--${isLoss ? "loss" : "gain"}" style="--bar-width: ${width.toFixed(2)}%;"></span>`}
-                </div>
-                <div class="cost-value ${valueClass}">${formatSigned(impact)}</div>
-            `;
-            els.chart.append(row);
-        }
-
-        const lead = rows[0];
-        const leadImpact = -(Number(lead.estimatedRatingCost) || 0);
-        els.chartSummary.textContent = `Estimated rating impact by opening. ${openingName(lead)} has the largest impact at ${formatSigned(leadImpact)} rating points.`;
-    }
-
-    function renderVerdict(groups) {
-        if (!groups.length) {
-            els.verdictContent.innerHTML = `
-                <div class="verdict-empty">
-                    <h4>Not enough data yet.</h4>
-                    <p>Add a player or loosen the filters to see a finding.</p>
-                </div>
-            `;
-            return;
-        }
-
-        const leaks = groups
-            .filter((group) => group.verdict === "leak")
-            .sort((a, b) => Number(b.estimatedRatingCost) - Number(a.estimatedRatingCost));
-        const strengths = groups
-            .filter((group) => group.verdict === "strength")
-            .sort((a, b) => Number(a.estimatedRatingCost) - Number(b.estimatedRatingCost));
-        const strongest = strengths[0];
-
-        if (leaks.length) {
-            const group = leaks[0];
-            const impact = -(Number(group.estimatedRatingCost) || 0);
-            els.verdictContent.innerHTML = `
-                <article class="verdict-card">
-                    <div class="verdict-card__top">
-                        ${verdictBadge("leak")}
-                        <span class="verdict-card__eco">As ${escapeHtml(sideLabel(group.color))}</span>
-                    </div>
-                    <h4>${escapeHtml(openingName(group))}</h4>
-                    <p class="verdict-reason">${escapeHtml(group.verdictReason)}</p>
-                    <div class="verdict-stats">
-                        <div class="verdict-stat">
-                            <strong>${formatPercent(group.winRate)}</strong>
-                            <span>wins · usually ${formatPercent(group.baselineWinRate)}</span>
-                        </div>
-                        <div class="verdict-stat">
-                            <strong>${formatInteger(group.games)}</strong>
-                            <span>games played</span>
-                        </div>
-                        <div class="verdict-stat">
-                            <strong>${formatSigned(impact)}</strong>
-                            <span>rating points lost (est.)</span>
-                        </div>
-                    </div>
-                    <p class="verdict-caveat">This is an estimate. We only flag an opening when there are enough games and the gap is very unlikely to be luck.</p>
-                </article>
-            `;
-            return;
-        }
-
-        const closest = groups
-            .filter((group) => group.verdict === "fine")
-            .sort((a, b) => Number(b.estimatedRatingCost) - Number(a.estimatedRatingCost))[0];
-
-        els.verdictContent.innerHTML = `
-            <div class="verdict-empty">
-                <div class="verdict-card__top">
-                    ${verdictBadge("fine")}
-                    <span class="verdict-card__eco">${groups.length} ${groups.length === 1 ? "opening" : "openings"}</span>
-                </div>
-                <h4>Nothing to fix here.</h4>
-                <p>
-                    No opening is clearly worse than your usual results once we allow for how many games you have played there.
-                    ${closest ? `The closest is <strong>${escapeHtml(openingName(closest))}</strong> at ${formatPercent(closest.winRate)} wins over ${formatInteger(closest.games)} games.` : ""}
-                </p>
-                ${strongest ? `<p class="verdict-best"><span>Best opening</span> ${escapeHtml(openingName(strongest))} · ${formatPercent(strongest.winRate)} wins · ${formatInteger(strongest.games)} games</p>` : ""}
-                <p class="verdict-caveat">That is good news: there is no obvious opening to fix in this view.</p>
-            </div>
-        `;
+    function renderEvalNote(groups) {
+        const status = state.analysis;
+        const openingPlies = Number(status?.openingPlies) || 12;
+        const depth = Number(status?.depth) || 12;
+        const fullMoves = Math.round(openingPlies / 2);
+        const openings = Array.isArray(groups) ? groups : [];
+        const games = openings.reduce((sum, group) => sum + (Number(group.games) || 0), 0);
+        const evaluated = openings.reduce((sum, group) => sum + (Number(group.openingEvalGames) || 0), 0);
+        const coverage = games > 0 ? (evaluated / games) * 100 : 0;
+        const coverageText = evaluated > 0 || games > 0
+            ? `Evaluated in ${formatInteger(evaluated)} of ${formatInteger(games)} ${activeColorLabel().toLowerCase()} games (${coverage.toFixed(1)}%).`
+            : "";
+        els.evalNote.textContent = `Avg eval is Stockfish depth ${depth} after ${fullMoves} full moves, from your side. ${coverageText}`;
     }
 
     function sortGroups(groups) {
@@ -474,13 +392,19 @@
         const direction = state.sortDir === "asc" ? 1 : -1;
         const value = (group) => {
             if (key === "opening") return openingName(group).toLowerCase();
-            if (key === "games") return Number(group.games) || 0;
-            if (key === "winRate") return Number(group.winRate) || 0;
-            return Number(group.estimatedRatingCost) || 0;
+            if (key === "avgOpeningEval") {
+                return group.avgOpeningEval === null || group.avgOpeningEval === undefined
+                    ? null
+                    : Number(group.avgOpeningEval);
+            }
+            return Number(group.winRate) || 0;
         };
         return [...groups].sort((a, b) => {
             const left = value(a);
             const right = value(b);
+            if (left === null && right === null) return 0;
+            if (left === null) return 1;
+            if (right === null) return -1;
             if (typeof left === "string") {
                 return left.localeCompare(right) * direction;
             }
@@ -498,76 +422,85 @@
         });
     }
 
-    function renderTable(groups) {
+    function renderTabs() {
+        els.tabs.forEach((tab) => {
+            const timeClass = tab.dataset.timeClass;
+            const selected = timeClass === state.activeTimeClass;
+            tab.setAttribute("aria-selected", selected ? "true" : "false");
+            tab.tabIndex = selected ? 0 : -1;
+            const count = tab.querySelector(".time-tab__count");
+            const games = totalGames(timeClass);
+            count.textContent = games > 0 ? formatInteger(games) : "";
+        });
+        const activeTab = els.tabs.find((tab) => tab.dataset.timeClass === state.activeTimeClass);
+        if (activeTab) {
+            els.timePanel.setAttribute("aria-labelledby", activeTab.id);
+        }
+    }
+
+    function renderColorTabs() {
+        els.colorTabs.forEach((tab) => {
+            tab.setAttribute("aria-pressed", tab.dataset.color === state.activeColor ? "true" : "false");
+        });
+    }
+
+    function renderTable() {
+        const groups = activeOpenings();
         const sorted = sortGroups(groups);
-        const visible = state.showAllRows ? sorted : sorted.slice(0, 20);
-        const totalGames = groups.reduce((sum, group) => sum + (Number(group.games) || 0), 0);
-        els.tableCount.textContent = `${formatInteger(groups.length)} openings · ${formatInteger(totalGames)} games`;
-        els.tableVisibility.textContent = sorted.length > 20
-            ? `Showing ${formatInteger(visible.length)} of ${formatInteger(sorted.length)} openings.`
-            : `Showing all ${formatInteger(sorted.length)} openings.`;
-        els.toggleRows.hidden = sorted.length <= 20;
-        els.toggleRows.textContent = state.showAllRows ? "Show top 20" : `Show all ${formatInteger(sorted.length)} openings`;
-        els.openingsBody.innerHTML = visible.map((group) => {
-            const delta = group.avgRatingDelta == null ? "—" : formatSigned(Number(group.avgRatingDelta));
-            const deltaClass = group.avgRatingDelta == null ? "muted" : Number(group.avgRatingDelta) >= 0 ? "is-gain" : "is-cost";
-            const impact = -(Number(group.estimatedRatingCost) || 0);
-            const impactClass = impact < 0 ? "is-loss" : impact > 0 ? "is-gain" : "muted";
-            const baseline = Math.max(0, Math.min(100, Number(group.baselineWinRate) * 100));
+        const games = groups.reduce((sum, group) => sum + (Number(group.games) || 0), 0);
+        els.tableCount.textContent = groups.length
+            ? `${activeColorLabel()} · ${formatInteger(groups.length)} ${groups.length === 1 ? "opening" : "openings"} · ${formatInteger(games)} games`
+            : "";
+        els.openingsBody.innerHTML = sorted.map((group) => {
+            const evalValue = group.avgOpeningEval === null || group.avgOpeningEval === undefined
+                ? null
+                : Number(group.avgOpeningEval);
+            const evalClass = evalValue === null ? "muted"
+                : evalValue >= 0.15 ? "is-gain"
+                    : evalValue <= -0.15 ? "is-cost" : "muted";
+            const evalGames = Number(group.openingEvalGames) || 0;
+            const coverage = Math.round((Number(group.openingEvalCoverage) || 0) * 100);
+            const evalTitle = evalGames > 0
+                ? `Based on ${formatInteger(evalGames)} of ${formatInteger(group.games)} evaluated games (${coverage}%).`
+                : "No evaluated games in this opening yet.";
             return `
                 <tr>
-                    <td data-label="Opening">
+                    <td>
                         <div class="opening-cell">
-                            <div class="opening-cell__name">
-                                <span>${escapeHtml(openingName(group))}</span>
-                            </div>
+                            ${sideMark(group.color)}
+                            <span class="opening-cell__name" title="${escapeHtml(openingName(group))} · as ${escapeHtml(sideLabel(group.color))}">${escapeHtml(openingName(group))}</span>
+                            <span class="visually-hidden">as ${escapeHtml(sideLabel(group.color))}</span>
                         </div>
                     </td>
-                    <td data-label="Color"><span class="side-label">${sideMark(group.color)}${escapeHtml(sideLabel(group.color))}</span></td>
-                    <td data-label="Games" class="numeric">${formatInteger(group.games)}</td>
-                    <td data-label="Won">
-                        <span class="rate-cell">
-                            <span class="numeric">${formatPercent(group.winRate)}</span>
-                            <span class="rate-track" aria-hidden="true">
-                                <span class="rate-fill" style="width: ${Math.max(0, Math.min(100, Number(group.winRate) * 100))}%;"></span>
-                                <span class="rate-baseline" style="left: ${baseline}%;"></span>
-                            </span>
-                        </span>
-                    </td>
-                    <td data-label="Your usual" class="numeric muted">${formatPercent(group.baselineWinRate)}</td>
-                    <td data-label="Drawn" class="numeric muted">${formatPercent(group.drawRate)}</td>
-                    <td data-label="Rating change" class="numeric ${deltaClass}">${delta}</td>
-                    <td data-label="Rating impact" class="numeric cost-text ${impactClass}">${formatSigned(impact)}</td>
-                    <td data-label="Finding">${verdictBadge(group.verdict)}</td>
+                    <td class="numeric">${formatPercent(group.winRate)}</td>
+                    <td class="numeric eval-text ${evalClass}" title="${escapeHtml(evalTitle)}">${formatEval(evalValue)}</td>
                 </tr>
             `;
         }).join("");
+        const isEmpty = sorted.length === 0;
+        els.tabEmpty.hidden = !isEmpty;
+        els.tabEmpty.textContent = `No ${activeColorLabel().toLowerCase()} openings in this time control meet these filters.`;
+        els.openingsTable.hidden = isEmpty;
+        renderEvalNote(groups);
         updateSortHeaders();
     }
 
-    function renderWorkspace(data) {
-        state.data = data;
-        state.openings = Array.isArray(data.openings) ? data.openings : [];
-        state.player = data.username || state.player;
-        state.showAllRows = false;
-        els.workspace.hidden = false;
-        els.playerTitle.textContent = state.player;
+    function renderWorkspaceContent() {
+        const data = activeData();
         renderPlayerMeta(data);
-        renderStats(state.openings);
-        renderChart(state.openings);
-        renderVerdict(state.openings);
-        renderTable(state.openings);
-        updateSortHeaders();
-
-        const noGroups = state.openings.length === 0;
-        els.scoreboard.hidden = noGroups;
-        els.analysisGrid.hidden = noGroups;
-        els.tablePanel.hidden = noGroups;
-        els.emptyState.hidden = !noGroups;
-
-        if (noGroups) {
+        renderTabs();
+        renderColorTabs();
+        renderTable();
+        const anyOpenings = TIME_CLASSES.some((timeClass) => openingCount(timeClass) > 0);
+        els.openingsPanel.hidden = !anyOpenings;
+        els.emptyState.hidden = anyOpenings;
+        if (!anyOpenings) {
             els.emptyTitle.textContent = "No openings meet these filters.";
-            els.emptyMessage.textContent = data.message || "Try lowering the games-per-opening filter or widening the date range.";
+            const message = TIME_CLASSES
+                .map((timeClass) => state.dataByTimeClass[timeClass]?.message)
+                .find((value) => value);
+            els.emptyMessage.textContent = message
+                || "Try lowering the games-per-opening filter or widening the date range.";
             els.emptyAction.hidden = false;
             els.emptyAction.textContent = "Reset filters";
             els.emptyAction.onclick = resetFilters;
@@ -575,30 +508,57 @@
             els.emptyAction.hidden = true;
             els.emptyAction.onclick = null;
         }
+    }
 
+    function renderWorkspace(options = {}) {
+        if (options.selectMostPlayed) {
+            let bestClass = TIME_CLASSES[0];
+            let bestGames = -1;
+            for (const timeClass of TIME_CLASSES) {
+                const games = totalGames(timeClass);
+                if (games > bestGames) {
+                    bestGames = games;
+                    bestClass = timeClass;
+                }
+            }
+            state.activeTimeClass = bestClass;
+        }
+        els.workspace.hidden = false;
+        els.playerTitle.textContent = state.player;
         hideLoading();
+        renderWorkspaceContent();
+        renderAnalysisPanel();
+    }
+
+    async function fetchOpeningsForAllTimeClasses(player, operationId) {
+        const results = await Promise.all(TIME_CLASSES.map((timeClass) =>
+            api(`/api/players/${encodeURIComponent(player)}/openings?${buildQuery(state.filters, timeClass)}`)
+        ));
+        if (operationId !== state.operationId) {
+            return null;
+        }
+        const byTimeClass = {};
+        TIME_CLASSES.forEach((timeClass, index) => {
+            byTimeClass[timeClass] = results[index];
+        });
+        state.dataByTimeClass = byTimeClass;
+        return byTimeClass;
     }
 
     async function loadOpenings(player, operationId) {
         showLoading();
         hideError();
-        const filters = readFilters();
-        state.filters = filters;
-        const query = buildQuery(filters);
-
+        state.filters = readFilters();
         try {
-            const data = await api(`/api/players/${encodeURIComponent(player)}/openings?${query}`);
-            if (operationId !== state.operationId) {
-                return;
-            }
-            state.lastSync = state.lastSync || null;
-            state.player = data.username || player;
+            const data = await fetchOpeningsForAllTimeClasses(player, operationId);
+            if (data === null) return;
+            const first = data.rapid || data[TIME_CLASSES[0]];
+            state.player = first?.username || player;
             setPlayerInUrl(state.player);
-            renderWorkspace(data);
+            renderWorkspace({ selectMostPlayed: state.selectMostPlayed });
+            state.selectMostPlayed = false;
         } catch (error) {
-            if (operationId !== state.operationId) {
-                return;
-            }
+            if (operationId !== state.operationId) return;
             hideLoading();
             if (error.status === 404) {
                 els.workspace.hidden = true;
@@ -607,7 +567,7 @@
                 els.username.focus();
                 return;
             }
-            if (state.data) {
+            if (Object.keys(state.dataByTimeClass).length) {
                 document.body.classList.add("has-report");
                 els.workspace.hidden = false;
                 els.analysisContent.hidden = false;
@@ -618,6 +578,103 @@
                 setFormMessage(displayError(error));
             }
         }
+    }
+
+    async function refreshOpeningsSilently(operationId) {
+        if (state.reloadingOpenings || operationId !== state.operationId || !state.player) return;
+        state.reloadingOpenings = true;
+        state.lastAnalysisReload = Date.now();
+        try {
+            const data = await fetchOpeningsForAllTimeClasses(state.player, operationId);
+            if (data !== null) {
+                renderWorkspaceContent();
+            }
+        } catch (error) {
+            // Keep the current table; the next poll or manual refresh can recover.
+        } finally {
+            state.reloadingOpenings = false;
+        }
+    }
+
+    function stopAnalysisPolling() {
+        state.analysisToken++;
+        if (state.analysisTimer) {
+            window.clearTimeout(state.analysisTimer);
+            state.analysisTimer = null;
+        }
+    }
+
+    async function fetchAnalysisStatus(player) {
+        return api(`/api/players/${encodeURIComponent(player)}/analysis/status`);
+    }
+
+    async function ensureAnalysisAndPoll(player, operationId) {
+        let status;
+        try {
+            status = await fetchAnalysisStatus(player);
+        } catch (error) {
+            state.analysis = null;
+            renderAnalysisPanel();
+            return;
+        }
+        if (operationId !== state.operationId) return;
+        if (status.enabled && !status.running && Number(status.pendingGames) > 0 && !status.error) {
+            try {
+                status = await api(`/api/players/${encodeURIComponent(player)}/analysis`, { method: "POST" });
+            } catch (error) {
+                // Status is still useful even if starting failed.
+            }
+        }
+        if (operationId !== state.operationId) return;
+        state.analysis = status;
+        renderAnalysisPanel();
+        if (status && status.enabled && !status.error && (status.running || Number(status.pendingGames) > 0)) {
+            startAnalysisPolling(player, operationId);
+        }
+    }
+
+    function startAnalysisPolling(player, operationId) {
+        stopAnalysisPolling();
+        const token = state.analysisToken;
+        const tick = async () => {
+            if (token !== state.analysisToken || operationId !== state.operationId) return;
+            let status;
+            try {
+                status = await fetchAnalysisStatus(player);
+            } catch (error) {
+                return;
+            }
+            if (token !== state.analysisToken || operationId !== state.operationId) return;
+            const previous = state.analysis;
+            state.analysis = status;
+            renderAnalysisPanel();
+            const analyzedChanged = !previous || Number(previous.analyzedGames) !== Number(status.analyzedGames);
+            const pending = Number(status.pendingGames) > 0;
+            if (status.error || !status.enabled) {
+                return;
+            }
+            if (!status.running && pending) {
+                try {
+                    status = await api(`/api/players/${encodeURIComponent(player)}/analysis`, { method: "POST" });
+                    if (token !== state.analysisToken || operationId !== state.operationId) return;
+                    state.analysis = status;
+                    renderAnalysisPanel();
+                } catch (error) {
+                    // Try again on the next tick.
+                }
+            }
+            if (analyzedChanged && Date.now() - state.lastAnalysisReload >= 5000) {
+                await refreshOpeningsSilently(operationId);
+                if (token !== state.analysisToken || operationId !== state.operationId) return;
+                renderAnalysisPanel();
+            }
+            if (status.running || (Number(status.pendingGames) > 0 && status.enabled && !status.error)) {
+                state.analysisTimer = window.setTimeout(tick, 1500);
+            } else if (analyzedChanged && Date.now() - state.lastAnalysisReload >= 200) {
+                await refreshOpeningsSilently(operationId);
+            }
+        };
+        state.analysisTimer = window.setTimeout(tick, 900);
     }
 
     async function pollJob(username, operationId) {
@@ -647,18 +704,21 @@
             return;
         }
 
+        stopAnalysisPolling();
         const operationId = ++state.operationId;
         state.player = username;
-        state.data = null;
-        state.openings = [];
-        state.lastSync = null;
-        state.sortKey = "estimatedRatingCost";
+        state.dataByTimeClass = {};
+        state.analysis = null;
+        state.selectMostPlayed = true;
+        state.activeColor = "white";
+        state.sortKey = "winRate";
         state.sortDir = "desc";
         els.username.value = username;
         setPlayerInUrl(username);
         setFormMessage("");
         hideError();
         els.workspace.hidden = true;
+        els.analysisPanel.hidden = true;
         setBusy(true);
         renderSyncPanel({ status: "QUEUED", username, monthsTotal: 0, monthsDone: 0 });
 
@@ -669,8 +729,9 @@
 
             const finished = await pollJob(username, operationId);
             if (!finished || operationId !== state.operationId) return;
-            state.lastSync = finished;
             await loadOpenings(username, operationId);
+            if (operationId !== state.operationId) return;
+            await ensureAnalysisAndPoll(username, operationId);
         } catch (error) {
             if (operationId !== state.operationId) return;
             renderSyncError(error);
@@ -683,20 +744,23 @@
         }
     }
 
-    function resetFilters() {
-        setFilters({
-            timeClass: "",
-            minGames: 5,
-            from: "",
-            to: ""
-        });
-        if (state.player && !state.syncing) {
-            const operationId = ++state.operationId;
-            loadOpenings(state.player, operationId);
-        }
+    async function loadExistingPlayer(player) {
+        const operationId = ++state.operationId;
+        state.player = player;
+        state.dataByTimeClass = {};
+        state.analysis = null;
+        state.selectMostPlayed = true;
+        state.activeColor = "white";
+        state.sortKey = "winRate";
+        state.sortDir = "desc";
+        els.username.value = player;
+        setPlayerInUrl(player);
+        await loadOpenings(player, operationId);
+        if (operationId !== state.operationId) return;
+        await ensureAnalysisAndPoll(player, operationId);
     }
 
-    function applyFilters(event) {
+    async function applyFilters(event) {
         event.preventDefault();
         if (!state.player || state.syncing) return;
         const filters = readFilters();
@@ -705,12 +769,35 @@
             return;
         }
         setFormMessage("");
-        const operationId = ++state.operationId;
-        loadOpenings(state.player, operationId);
+        state.filters = filters;
+        const operationId = state.operationId;
+        await loadOpenings(state.player, operationId);
     }
 
-    function capitalize(value) {
-        return value ? value.charAt(0).toUpperCase() + value.slice(1) : value;
+    function resetFilters() {
+        els.minGames.value = "5";
+        els.fromDate.value = "";
+        els.toDate.value = "";
+        setFormMessage("");
+        if (state.player && !state.syncing) {
+            state.filters = readFilters();
+            const operationId = state.operationId;
+            loadOpenings(state.player, operationId);
+        }
+    }
+
+    function selectTimeClass(timeClass) {
+        if (!TIME_CLASSES.includes(timeClass) || timeClass === state.activeTimeClass) return;
+        state.activeTimeClass = timeClass;
+        renderTabs();
+        renderTable();
+    }
+
+    function selectColor(color) {
+        if (!["white", "black"].includes(color) || color === state.activeColor) return;
+        state.activeColor = color;
+        renderColorTabs();
+        renderTable();
     }
 
     function bindEvents() {
@@ -725,13 +812,35 @@
 
         els.filterForm.addEventListener("submit", applyFilters);
         els.resetFilters.addEventListener("click", resetFilters);
-        els.emptyAction.addEventListener("click", resetFilters);
         els.dismissError.addEventListener("click", hideError);
 
+        els.tabs.forEach((tab) => {
+            tab.addEventListener("click", () => selectTimeClass(tab.dataset.timeClass));
+            tab.addEventListener("keydown", (event) => {
+                const currentIndex = TIME_CLASSES.indexOf(tab.dataset.timeClass);
+                let nextIndex = null;
+                if (event.key === "ArrowRight") nextIndex = (currentIndex + 1) % TIME_CLASSES.length;
+                if (event.key === "ArrowLeft") nextIndex = (currentIndex - 1 + TIME_CLASSES.length) % TIME_CLASSES.length;
+                if (event.key === "Home") nextIndex = 0;
+                if (event.key === "End") nextIndex = TIME_CLASSES.length - 1;
+                if (nextIndex !== null) {
+                    event.preventDefault();
+                    const nextClass = TIME_CLASSES[nextIndex];
+                    selectTimeClass(nextClass);
+                    const nextTab = els.tabs.find((item) => item.dataset.timeClass === nextClass);
+                    if (nextTab) nextTab.focus();
+                }
+            });
+        });
+
+        els.colorTabs.forEach((tab) => {
+            tab.addEventListener("click", () => selectColor(tab.dataset.color));
+        });
+
         els.openingsTable.querySelector("thead").addEventListener("click", (event) => {
-            const button = event.target.closest("button[data-key]");
-            if (!button) return;
-            const key = button.dataset.key;
+            const header = event.target.closest("th[data-key]");
+            if (!header) return;
+            const key = header.dataset.key;
             if (!key) return;
             if (state.sortKey === key) {
                 state.sortDir = state.sortDir === "asc" ? "desc" : "asc";
@@ -739,13 +848,7 @@
                 state.sortKey = key;
                 state.sortDir = key === "opening" ? "asc" : "desc";
             }
-            state.showAllRows = false;
-            renderTable(state.openings);
-        });
-
-        els.toggleRows.addEventListener("click", () => {
-            state.showAllRows = !state.showAllRows;
-            renderTable(state.openings);
+            renderTable();
         });
     }
 
@@ -762,11 +865,7 @@
         }
 
         if (player && USERNAME_PATTERN.test(player)) {
-            const normalized = player.trim().toLowerCase();
-            els.username.value = normalized;
-            state.player = normalized;
-            const operationId = ++state.operationId;
-            loadOpenings(normalized, operationId);
+            loadExistingPlayer(player.toLowerCase());
         }
     }
 

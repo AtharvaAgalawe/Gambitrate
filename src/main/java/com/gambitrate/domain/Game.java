@@ -82,6 +82,15 @@ public class Game {
     @Column(name = "player_accuracy", precision = 5, scale = 2)
     private BigDecimal playerAccuracy;
 
+    @Column(name = "opening_eval_cp")
+    private Integer openingEvalCp;
+
+    @Column(name = "opening_eval_depth")
+    private Short openingEvalDepth;
+
+    @Column(name = "opening_eval_analyzed_at")
+    private Instant openingEvalAnalyzedAt;
+
     @Column(nullable = false, columnDefinition = "text")
     private String pgn;
 

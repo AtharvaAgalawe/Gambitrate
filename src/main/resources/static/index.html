@@ -4,14 +4,14 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#f2f2ea">
-    <meta name="description" content="GambitRate finds the openings hurting your chess.com rating.">
+    <meta name="description" content="GambitRate shows your chess.com opening win rates and Stockfish evaluations by time control.">
     <title>GambitRate</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
     <link rel="icon" href="/favicon.svg?v=1" type="image/svg+xml">
-    <link rel="stylesheet" href="/styles.css?v=7">
-    <script src="/app.js?v=7" defer></script>
+    <link rel="stylesheet" href="/styles.css?v=11">
+    <script src="/app.js?v=11" defer></script>
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to analysis</a>
@@ -32,6 +32,7 @@
     <noscript>
         <p class="noscript">This page needs JavaScript. The API is still available at <a href="/swagger-ui.html">Swagger UI</a>.</p>
     </noscript>
+
     <section class="handle-prompt" aria-labelledby="handleTitle">
         <h1 id="handleTitle">What’s your chess.com handle?</h1>
         <form class="sync-form" id="syncForm" novalidate>
@@ -97,48 +98,29 @@
             <button class="text-button" id="dismissError" type="button">Dismiss</button>
         </div>
 
+        <section class="analysis-panel" id="analysisPanel" aria-live="polite" hidden>
+            <div class="analysis-panel__heading">
+                <span class="sync-indicator" id="analysisIndicator" aria-hidden="true"></span>
+                <div>
+                    <p class="sync-panel__label" id="analysisLabel">Evaluating openings</p>
+                    <p class="sync-panel__meta" id="analysisMeta"></p>
+                </div>
+            </div>
+            <div class="progress" id="analysisProgressWrap" hidden>
+                <div class="progress__track" id="analysisProgress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                    <span class="progress__fill" id="analysisProgressFill"></span>
+                </div>
+            </div>
+        </section>
+
         <div class="loading-state" id="analysisLoader" aria-live="polite" hidden>
             <div class="skeleton skeleton--short"></div>
             <div class="skeleton skeleton--long"></div>
-            <div class="skeleton-grid">
-                <div class="skeleton skeleton--panel"></div>
-                <div class="skeleton skeleton--panel"></div>
-            </div>
+            <div class="skeleton skeleton--panel"></div>
         </div>
 
         <div id="analysisContent">
-            <section class="scoreboard" id="scoreboard" aria-label="Report summary">
-                <div class="scoreboard__main">
-                    <p class="stat-label">Biggest rating loss</p>
-                    <p class="stat-value" id="statBiggestCost">—</p>
-                    <p class="stat-detail" id="statBiggestDetail">No openings loaded yet.</p>
-                </div>
-                <div class="scoreboard__item">
-                    <p class="stat-number" id="statGroups">—</p>
-                    <p class="stat-label">Openings compared</p>
-                </div>
-                <div class="scoreboard__item">
-                    <p class="stat-number" id="statLeaks">—</p>
-                    <p class="stat-label">Weak openings found</p>
-                </div>
-                <div class="scoreboard__item">
-                    <p class="stat-number" id="statGames">—</p>
-                    <p class="stat-label">Games analyzed</p>
-                </div>
-            </section>
-
             <form class="filter-bar" id="filterForm" aria-label="Opening filters">
-                <fieldset class="filter-field filter-field--segmented">
-                    <legend>Game speed</legend>
-                    <div class="segmented">
-                        <label><input type="radio" name="timeClass" value="" checked><span>All</span></label>
-                        <label><input type="radio" name="timeClass" value="bullet"><span>Bullet</span></label>
-                        <label><input type="radio" name="timeClass" value="blitz"><span>Blitz</span></label>
-                        <label><input type="radio" name="timeClass" value="rapid"><span>Rapid</span></label>
-                        <label><input type="radio" name="timeClass" value="daily"><span>Daily</span></label>
-                    </div>
-                </fieldset>
-
                 <label class="filter-field">
                     <span>Games per opening</span>
                     <select id="minGames" name="minGames">
@@ -166,64 +148,59 @@
                 </div>
             </form>
 
-            <div class="analysis-grid">
-                <section class="panel chart-panel" aria-labelledby="chartTitle">
-                    <header class="panel__header">
-                        <div>
-                            <p class="section-kicker">Worst first</p>
-                            <h3 id="chartTitle">Where you lose the most</h3>
-                        </div>
-                        <p class="panel__note">estimated rating points</p>
-                    </header>
-                    <div class="chart-legend" aria-hidden="true">
-                        <span><i class="legend-dot legend-dot--cost"></i>rating lost</span>
-                        <span><i class="legend-dot legend-dot--gain"></i>rating gained</span>
-                    </div>
-                    <div class="cost-chart" id="costChart"></div>
-                    <p class="visually-hidden" id="chartSummary"></p>
-                </section>
-
-                <aside class="panel verdict-panel" aria-labelledby="verdictTitle">
-                    <header class="panel__header">
-                        <div>
-                            <p class="section-kicker">The main finding</p>
-                            <h3 id="verdictTitle">The bottom line</h3>
-                        </div>
-                    </header>
-                    <div class="verdict-content" id="verdictContent"></div>
-                </aside>
-            </div>
-
-            <section class="panel table-panel" id="tablePanel" aria-labelledby="tableTitle">
+            <section class="panel openings-panel" id="openingsPanel" aria-labelledby="openingsTitle">
                 <header class="panel__header">
                     <div>
-                        <p class="section-kicker">All the numbers</p>
-                        <h3 id="tableTitle">Openings</h3>
+                        <p class="section-kicker">By time control</p>
+                        <h3 id="openingsTitle">Openings</h3>
                     </div>
                     <p class="panel__note" id="tableCount"></p>
                 </header>
-                <div class="table-wrap">
-                    <table class="data-table" id="openingsTable">
-                        <caption class="visually-hidden">Openings with games played, win rate, your usual win rate, rating change, rating impact, and finding</caption>
-                        <thead>
-                        <tr>
-                            <th scope="col" data-key="opening"><button type="button" class="sort-button">Opening</button></th>
-                            <th scope="col">Color</th>
-                            <th scope="col" data-key="games"><button type="button" class="sort-button">Games</button></th>
-                            <th scope="col" data-key="winRate"><button type="button" class="sort-button">Won</button></th>
-                            <th scope="col" title="Your overall win rate for this color">Your usual</th>
-                            <th scope="col">Drawn</th>
-                            <th scope="col" title="Average rating change from your previous game">Rating change</th>
-                            <th scope="col" data-key="estimatedRatingCost" title="Estimated rating points won or lost in this opening"><button type="button" class="sort-button">Rating impact</button></th>
-                            <th scope="col">Finding</th>
-                        </tr>
-                        </thead>
-                        <tbody id="openingsBody"></tbody>
-                    </table>
+
+                <div class="openings-controls">
+                    <div class="time-tabs" role="tablist" aria-label="Time control">
+                        <button class="time-tab" type="button" role="tab" id="tab-bullet" aria-controls="timePanel"
+                                data-time-class="bullet" aria-selected="false">Bullet <span class="time-tab__count"></span></button>
+                        <button class="time-tab" type="button" role="tab" id="tab-blitz" aria-controls="timePanel"
+                                data-time-class="blitz" aria-selected="false">Blitz <span class="time-tab__count"></span></button>
+                        <button class="time-tab" type="button" role="tab" id="tab-rapid" aria-controls="timePanel"
+                                data-time-class="rapid" aria-selected="false">Rapid <span class="time-tab__count"></span></button>
+                        <button class="time-tab" type="button" role="tab" id="tab-daily" aria-controls="timePanel"
+                                data-time-class="daily" aria-selected="false">Daily <span class="time-tab__count"></span></button>
+                    </div>
+
+                    <div class="color-toggle" role="group" aria-label="Color">
+                        <button class="color-tab" type="button" data-color="white" aria-pressed="true">
+                            <span class="side-mark side-mark--white" aria-hidden="true"></span>White
+                        </button>
+                        <button class="color-tab" type="button" data-color="black" aria-pressed="false">
+                            <span class="side-mark side-mark--black" aria-hidden="true"></span>Black
+                        </button>
+                    </div>
                 </div>
-                <div class="table-footer">
-                    <p id="tableVisibility"></p>
-                    <button class="text-button" id="toggleRows" type="button" hidden></button>
+
+                <div class="openings-panel__body" id="timePanel" role="tabpanel" aria-labelledby="tab-rapid">
+                    <p class="eval-note" id="evalNote"></p>
+                    <div class="table-wrap">
+                        <table class="data-table" id="openingsTable">
+                            <caption class="visually-hidden">Openings for the selected time control with games played, win rate, and average Stockfish evaluation after the opening</caption>
+                            <thead>
+                            <tr>
+                                <th scope="col" data-key="opening">
+                                    <button type="button" class="sort-button">Opening <span class="sort-indicator" aria-hidden="true"></span></button>
+                                </th>
+                                <th scope="col" data-key="winRate" class="numeric">
+                                    <button type="button" class="sort-button">Won <span class="sort-indicator" aria-hidden="true"></span></button>
+                                </th>
+                                <th scope="col" data-key="avgOpeningEval" class="numeric">
+                                    <button type="button" class="sort-button">Avg eval <span class="sort-indicator" aria-hidden="true"></span></button>
+                                </th>
+                            </tr>
+                            </thead>
+                            <tbody id="openingsBody"></tbody>
+                        </table>
+                        <p class="table-empty" id="tabEmpty" hidden>No openings in this time control meet these filters.</p>
+                    </div>
                 </div>
             </section>
 

@@ -37,6 +37,8 @@ services:
       DATABASE_PASSWORD: gambitrate
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      STOCKFISH_PATH: /usr/games/stockfish
+      ANALYSIS_ENABLED: "true"
       CHESSCOM_USER_AGENT: "${CHESSCOM_USER_AGENT:-GambitRate/1.0 (contact: @AtharvaAgalawe on GitHub)}"
     depends_on:
       postgres:

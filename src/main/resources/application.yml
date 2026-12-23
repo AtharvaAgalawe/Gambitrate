@@ -1,6 +1,12 @@
 spring:
   application:
     name: gambitrate
+  web:
+    resources:
+      cache:
+        cachecontrol:
+          no-cache: true
+        use-last-modified: false
   datasource:
     url: jdbc:postgresql://${DATABASE_HOST:localhost}:${DATABASE_PORT:5432}/${DATABASE_NAME:gambitrate}
     username: ${DATABASE_USER:gambitrate}
@@ -54,6 +60,13 @@ gambitrate:
       initial-delay: ${SYNC_INITIAL_DELAY:10m}
   analytics:
     tilt-session-gap: ${TILT_SESSION_GAP:30m}
+  analysis:
+    enabled: ${ANALYSIS_ENABLED:true}
+    stockfish-path: ${STOCKFISH_PATH:stockfish}
+    depth: ${STOCKFISH_DEPTH:12}
+    opening-plies: ${OPENING_EVAL_PLIES:12}
+    batch-size: ${ANALYSIS_BATCH_SIZE:50}
+    timeout: ${STOCKFISH_TIMEOUT:10s}
 
 logging:
   level:
