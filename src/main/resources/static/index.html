@@ -10,8 +10,8 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
     <link rel="icon" href="/favicon.svg?v=1" type="image/svg+xml">
-    <link rel="stylesheet" href="/styles.css?v=10">
-    <script src="/app.js?v=10" defer></script>
+    <link rel="stylesheet" href="/styles.css?v=11">
+    <script src="/app.js?v=11" defer></script>
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to analysis</a>
@@ -157,15 +157,26 @@
                     <p class="panel__note" id="tableCount"></p>
                 </header>
 
-                <div class="time-tabs" role="tablist" aria-label="Time control">
-                    <button class="time-tab" type="button" role="tab" id="tab-bullet" aria-controls="timePanel"
-                            data-time-class="bullet" aria-selected="false">Bullet <span class="time-tab__count"></span></button>
-                    <button class="time-tab" type="button" role="tab" id="tab-blitz" aria-controls="timePanel"
-                            data-time-class="blitz" aria-selected="false">Blitz <span class="time-tab__count"></span></button>
-                    <button class="time-tab" type="button" role="tab" id="tab-rapid" aria-controls="timePanel"
-                            data-time-class="rapid" aria-selected="false">Rapid <span class="time-tab__count"></span></button>
-                    <button class="time-tab" type="button" role="tab" id="tab-daily" aria-controls="timePanel"
-                            data-time-class="daily" aria-selected="false">Daily <span class="time-tab__count"></span></button>
+                <div class="openings-controls">
+                    <div class="time-tabs" role="tablist" aria-label="Time control">
+                        <button class="time-tab" type="button" role="tab" id="tab-bullet" aria-controls="timePanel"
+                                data-time-class="bullet" aria-selected="false">Bullet <span class="time-tab__count"></span></button>
+                        <button class="time-tab" type="button" role="tab" id="tab-blitz" aria-controls="timePanel"
+                                data-time-class="blitz" aria-selected="false">Blitz <span class="time-tab__count"></span></button>
+                        <button class="time-tab" type="button" role="tab" id="tab-rapid" aria-controls="timePanel"
+                                data-time-class="rapid" aria-selected="false">Rapid <span class="time-tab__count"></span></button>
+                        <button class="time-tab" type="button" role="tab" id="tab-daily" aria-controls="timePanel"
+                                data-time-class="daily" aria-selected="false">Daily <span class="time-tab__count"></span></button>
+                    </div>
+
+                    <div class="color-toggle" role="group" aria-label="Color">
+                        <button class="color-tab" type="button" data-color="white" aria-pressed="true">
+                            <span class="side-mark side-mark--white" aria-hidden="true"></span>White
+                        </button>
+                        <button class="color-tab" type="button" data-color="black" aria-pressed="false">
+                            <span class="side-mark side-mark--black" aria-hidden="true"></span>Black
+                        </button>
+                    </div>
                 </div>
 
                 <div class="openings-panel__body" id="timePanel" role="tabpanel" aria-labelledby="tab-rapid">

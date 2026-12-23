@@ -41,6 +41,7 @@
         openingsPanel: document.getElementById("openingsPanel"),
         tableCount: document.getElementById("tableCount"),
         tabs: [...document.querySelectorAll(".time-tab")],
+        colorTabs: [...document.querySelectorAll(".color-tab")],
         timePanel: document.getElementById("timePanel"),
         evalNote: document.getElementById("evalNote"),
         openingsTable: document.getElementById("openingsTable"),
@@ -59,6 +60,7 @@
         filters: { minGames: 5, from: "", to: "" },
         dataByTimeClass: {},
         activeTimeClass: "rapid",
+        activeColor: "white",
         selectMostPlayed: true,
         sortKey: "winRate",
         sortDir: "desc",
@@ -304,6 +306,15 @@
         return state.dataByTimeClass[state.activeTimeClass] || { openings: [] };
     }
 
+    function activeOpenings() {
+        const openings = Array.isArray(activeData().openings) ? activeData().openings : [];
+        return openings.filter((group) => side(group.color) === state.activeColor);
+    }
+
+    function activeColorLabel() {
+        return state.activeColor === "black" ? "Black" : "White";
+    }
+
     function renderPlayerMeta(data) {
         const filters = data?.filters || state.filters;
         const pieces = [];
@@ -361,17 +372,17 @@
         els.analysisPanel.hidden = true;
     }
 
-    function renderEvalNote(data) {
+    function renderEvalNote(groups) {
         const status = state.analysis;
         const openingPlies = Number(status?.openingPlies) || 12;
         const depth = Number(status?.depth) || 12;
         const fullMoves = Math.round(openingPlies / 2);
-        const openings = Array.isArray(data?.openings) ? data.openings : [];
+        const openings = Array.isArray(groups) ? groups : [];
         const games = openings.reduce((sum, group) => sum + (Number(group.games) || 0), 0);
         const evaluated = openings.reduce((sum, group) => sum + (Number(group.openingEvalGames) || 0), 0);
         const coverage = games > 0 ? (evaluated / games) * 100 : 0;
         const coverageText = evaluated > 0 || games > 0
-            ? `Evaluated in ${formatInteger(evaluated)} of ${formatInteger(games)} games (${coverage.toFixed(1)}%).`
+            ? `Evaluated in ${formatInteger(evaluated)} of ${formatInteger(games)} ${activeColorLabel().toLowerCase()} games (${coverage.toFixed(1)}%).`
             : "";
         els.evalNote.textContent = `Avg eval is Stockfish depth ${depth} after ${fullMoves} full moves, from your side. ${coverageText}`;
     }
@@ -427,13 +438,18 @@
         }
     }
 
+    function renderColorTabs() {
+        els.colorTabs.forEach((tab) => {
+            tab.setAttribute("aria-pressed", tab.dataset.color === state.activeColor ? "true" : "false");
+        });
+    }
+
     function renderTable() {
-        const data = activeData();
-        const groups = Array.isArray(data.openings) ? data.openings : [];
+        const groups = activeOpenings();
         const sorted = sortGroups(groups);
         const games = groups.reduce((sum, group) => sum + (Number(group.games) || 0), 0);
         els.tableCount.textContent = groups.length
-            ? `${formatInteger(groups.length)} ${groups.length === 1 ? "opening" : "openings"} · ${formatInteger(games)} games`
+            ? `${activeColorLabel()} · ${formatInteger(groups.length)} ${groups.length === 1 ? "opening" : "openings"} · ${formatInteger(games)} games`
             : "";
         els.openingsBody.innerHTML = sorted.map((group) => {
             const evalValue = group.avgOpeningEval === null || group.avgOpeningEval === undefined
@@ -463,8 +479,9 @@
         }).join("");
         const isEmpty = sorted.length === 0;
         els.tabEmpty.hidden = !isEmpty;
+        els.tabEmpty.textContent = `No ${activeColorLabel().toLowerCase()} openings in this time control meet these filters.`;
         els.openingsTable.hidden = isEmpty;
-        renderEvalNote(data);
+        renderEvalNote(groups);
         updateSortHeaders();
     }
 
@@ -472,6 +489,7 @@
         const data = activeData();
         renderPlayerMeta(data);
         renderTabs();
+        renderColorTabs();
         renderTable();
         const anyOpenings = TIME_CLASSES.some((timeClass) => openingCount(timeClass) > 0);
         els.openingsPanel.hidden = !anyOpenings;
@@ -692,6 +710,7 @@
         state.dataByTimeClass = {};
         state.analysis = null;
         state.selectMostPlayed = true;
+        state.activeColor = "white";
         state.sortKey = "winRate";
         state.sortDir = "desc";
         els.username.value = username;
@@ -731,6 +750,7 @@
         state.dataByTimeClass = {};
         state.analysis = null;
         state.selectMostPlayed = true;
+        state.activeColor = "white";
         state.sortKey = "winRate";
         state.sortDir = "desc";
         els.username.value = player;
@@ -773,6 +793,13 @@
         renderTable();
     }
 
+    function selectColor(color) {
+        if (!["white", "black"].includes(color) || color === state.activeColor) return;
+        state.activeColor = color;
+        renderColorTabs();
+        renderTable();
+    }
+
     function bindEvents() {
         els.syncForm.addEventListener("submit", (event) => {
             event.preventDefault();
@@ -804,6 +831,10 @@
                     if (nextTab) nextTab.focus();
                 }
             });
+        });
+
+        els.colorTabs.forEach((tab) => {
+            tab.addEventListener("click", () => selectColor(tab.dataset.color));
         });
 
         els.openingsTable.querySelector("thead").addEventListener("click", (event) => {

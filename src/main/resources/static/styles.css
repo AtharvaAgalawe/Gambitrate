@@ -694,12 +694,52 @@ select:focus {
     font-weight: 600;
 }
 
+.openings-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    padding: 0 24px;
+    border-bottom: 1px solid var(--line);
+}
+
 .time-tabs {
     display: flex;
     flex-wrap: wrap;
     gap: 0;
-    padding: 0 24px;
-    border-bottom: 1px solid var(--line);
+}
+
+.color-toggle {
+    display: inline-flex;
+    gap: 2px;
+    padding: 3px;
+    background: var(--paper);
+    border: 1px solid var(--line-strong);
+    border-radius: 2px;
+}
+
+.color-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 11px;
+    color: var(--muted);
+    background: transparent;
+    border: 0;
+    border-radius: 2px;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.color-tab:hover {
+    color: var(--ink);
+}
+
+.color-tab[aria-pressed="true"] {
+    color: var(--ink);
+    background: var(--paper-raised);
+    box-shadow: 0 0 0 1px var(--ink);
 }
 
 .time-tab {
@@ -991,8 +1031,12 @@ th[aria-sort="descending"] .sort-indicator::after {
         flex: 1 1 130px;
     }
 
+    .openings-controls {
+        padding-left: 16px;
+        padding-right: 16px;
+    }
+
     .panel__header,
-    .time-tabs,
     .openings-panel__body {
         padding-left: 16px;
         padding-right: 16px;

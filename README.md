@@ -618,6 +618,7 @@ The root URL opens with a single prompt for a chess.com handle. Submitting it sy
 
 - Live sync status with month progress, plus Stockfish evaluation progress while games are analyzed.
 - Separate openings lists for **Bullet, Blitz, Rapid, and Daily** tabs, defaulting to the most-played time control.
+- A **White / Black** selector inside each time control filters the list to that color.
 - Each list shows only **Opening**, **Won** (win percent), and **Avg eval** (Stockfish after the opening window, in pawns from the player's side), with coverage in the footnote and cell tooltips.
 - Click the **Won** (or any) column header to sort; the default order is win percent descending. A small white/black dot marks the color.
 - Filters for games per opening and date range.
