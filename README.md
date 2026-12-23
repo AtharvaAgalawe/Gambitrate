@@ -614,7 +614,7 @@ Reduced response:
 
 ## Dashboard
 
-The root URL opens with a single prompt for a chess.com handle. Submitting it syncs the player's public games, starts Stockfish analysis for pending games, and reveals the report:
+The root URL opens with a single prompt for a chess.com handle and never auto-restores a previous player; `/?player=username` links open that player directly. Submitting the handle syncs the player's public games, starts Stockfish analysis for pending games, and reveals the report:
 
 - Live sync status with month progress, plus Stockfish evaluation progress while games are analyzed.
 - Separate openings lists for **Bullet, Blitz, Rapid, and Daily** tabs, defaulting to the most-played time control.
