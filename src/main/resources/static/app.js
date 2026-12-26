@@ -385,6 +385,7 @@
         const direction = state.sortDir === "asc" ? 1 : -1;
         const value = (group) => {
             if (key === "opening") return openingName(group).toLowerCase();
+            if (key === "games") return Number(group.games) || 0;
             if (key === "avgOpeningEval") {
                 return group.avgOpeningEval === null || group.avgOpeningEval === undefined
                     ? null
@@ -465,6 +466,7 @@
                             <span class="visually-hidden">as ${escapeHtml(sideLabel(group.color))}</span>
                         </div>
                     </td>
+                    <td class="numeric">${formatInteger(group.games)}</td>
                     <td class="numeric">${formatPercent(group.winRate)}</td>
                     <td class="numeric eval-text ${evalClass}" title="${escapeHtml(evalTitle)}">${formatEval(evalValue)}</td>
                 </tr>
